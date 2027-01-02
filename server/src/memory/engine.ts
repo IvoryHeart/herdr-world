@@ -24,6 +24,7 @@ import { posix as path } from "node:path";
 import {
   MEMORY_LIMITS,
   MemoryError,
+  memoryEntryPath,
   type MemoryEntry,
   type MemorySource,
 } from "../../../shared/memory";
@@ -451,8 +452,7 @@ function entryOf(
 ): Entry {
   const normal = info.kind === "file" && info.links === 1;
   const sized = info.size <= limits.file_bytes;
-  const full =
-    source.shape === "file" ? source.path : `${source.path}/${entry}`;
+  const full = memoryEntryPath(source, entry);
   return {
     id: sha256(full).slice(0, 24),
     source_id: source.id,

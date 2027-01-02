@@ -1,26 +1,21 @@
 /**
- * The viewer's navigator (#2035): the same Files tree the Inspector shows,
- * with each project (room) on the pane's host as a top folder and the host's
- * Library as one more. Opening a file opens it in the viewer's tabs. Loaded
- * with the first viewer that shows it, as the Inspector's tree is.
+ * The viewer's navigator (#2035): a **Files | Library** switch at the top of
+ * the side panel. Files is the same tree the Inspector shows, with each
+ * project (room) on the pane's host as a top folder; Library is the host's
+ * Library for a project, in the Library's colours, with who reads each
+ * file and the project's rules on one page. Opening a file on either side
+ * opens it in the viewer's tabs by its absolute path, so both open the same
+ * tab. Loaded with the first viewer that shows it, as the Inspector's tree is.
  */
-import { useEffect, useMemo } from "react";
 import type { MemoryTarget } from "../../../../shared/memory";
 import { FileExplorerPanel } from "../../components/FileExplorerDialog";
+import "./fileViewerLibrary.css";
 import {
-  memoryCatalogState,
-  requestMemoryCatalog,
-  useMemoryStore,
-} from "../memory/memoryClient";
-import { KIND_LABELS, shortPath } from "../memory/memoryModel";
+  FileViewerLibrarySide,
+  type OpenLibraryFile,
+} from "./FileViewerLibrary";
 import type { FileViewerSpace } from "./fileViewerRead";
-import {
-  FILE_VIEWER_LIBRARY_ROOT,
-  libraryViewerPath,
-  useViewerTreeFolders,
-  type FileViewerLibraryItem,
-  type FileViewerPane,
-} from "./fileViewerState";
+import { useViewerTreeFolders, type FileViewerPane } from "./fileViewerState";
 
 export type FileViewerNavigatorProps = {
   pane: FileViewerPane;
@@ -28,146 +23,107 @@ export type FileViewerNavigatorProps = {
   rooms: readonly FileViewerSpace[];
   /** The host's Library, when World offers one there. */
   library: MemoryTarget | null;
-  /** The shown top folder: a room id or the Library. */
+  /** The shown side; Library only when the host offers one. */
+  side: "files" | "library";
+  /** The Files side's top folder: a room id. */
   root: string;
   activePath: string | null;
+  onSide: (side: "files" | "library") => void;
   onRoot: (root: string) => void;
+  onLibraryProject: (project: string) => void;
   onOpenFile: (
     path: string,
     options: { line?: number; fragment?: string; error?: string },
   ) => void;
-  onOpenLibrary: (item: FileViewerLibraryItem) => void;
+  onOpenLibrary: OpenLibraryFile;
+  onRules: () => void;
 };
 
 export default function FileViewerNavigator({
   pane,
   rooms,
   library,
+  side,
   root,
   activePath,
+  onSide,
   onRoot,
+  onLibraryProject,
   onOpenFile,
   onOpenLibrary,
+  onRules,
 }: FileViewerNavigatorProps) {
   const ownFolders = useViewerTreeFolders(pane);
-  const showLibrary = root === FILE_VIEWER_LIBRARY_ROOT && library;
+  const showLibrary = side === "library" && library;
   return (
-    <nav className="file-viewer-navigator" aria-label="Navigator">
-      <label className="file-viewer-root">
-        <span className="file-viewer-root-label">Project</span>
-        <select
-          value={root}
-          onChange={(event) => onRoot(event.currentTarget.value)}
-          aria-label="Top folder"
+    <nav
+      className={`file-viewer-navigator${showLibrary ? " is-library" : ""}`}
+      aria-label="Navigator"
+    >
+      {library ? (
+        <div
+          className="file-viewer-sides"
+          role="group"
+          aria-label="Files or Library"
         >
-          {rooms.map((room) => (
-            <option key={room.nativeId} value={room.nativeId}>
-              {
-                room.label /* world-read-allow runtime_label: World's published room name from the World object */
-              }
-            </option>
-          ))}
-          {library ? (
-            <option value={FILE_VIEWER_LIBRARY_ROOT}>Library</option>
-          ) : null}
-        </select>
-      </label>
-      <div className="file-viewer-tree">
-        {showLibrary ? (
-          <LibraryTree
+          <button
+            type="button"
+            aria-pressed={!showLibrary}
+            onClick={() => onSide("files")}
+          >
+            Files
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(showLibrary)}
+            onClick={() => onSide("library")}
+          >
+            Library
+          </button>
+        </div>
+      ) : null}
+      {showLibrary ? (
+        <div className="file-viewer-tree">
+          <FileViewerLibrarySide
+            pane={pane}
             target={library}
             activePath={activePath}
+            onProject={onLibraryProject}
             onOpen={onOpenLibrary}
+            onRules={onRules}
           />
-        ) : (
-          <FileExplorerPanel
-            key={root}
-            open
-            workspaceId={root}
-            // The pane's own room keeps the folders its Inspector tree opened.
-            folders={root === pane.workspaceId ? ownFolders : undefined}
-            onClose={() => {}}
-            onOpenFile={onOpenFile}
-          />
-        )}
-      </div>
-    </nav>
-  );
-}
-
-/** The host's Library shelves, as the Library hall lists them. */
-function LibraryTree({
-  target,
-  activePath,
-  onOpen,
-}: {
-  target: MemoryTarget;
-  activePath: string | null;
-  onOpen: (item: FileViewerLibraryItem) => void;
-}) {
-  useMemoryStore();
-  useEffect(() => {
-    void requestMemoryCatalog(target);
-  }, [target]);
-  const state = memoryCatalogState(target);
-  const catalog = state?.catalog;
-  const shelves = useMemo(
-    () =>
-      (catalog?.sources ?? [])
-        .map((source) => ({
-          source,
-          entries: (catalog?.entries ?? []).filter(
-            (entry) => entry.source_id === source.id,
-          ),
-        }))
-        .filter((shelf) => shelf.entries.length),
-    [catalog],
-  );
-  if (!catalog)
-    return (
-      <p className="file-viewer-tree-note" role="status">
-        {state?.status === "failed" ? state.error : "Reading the Library…"}
-      </p>
-    );
-  if (!shelves.length)
-    return (
-      <p className="file-viewer-tree-note" role="status">
-        The Library holds no notes on this host yet.
-      </p>
-    );
-  return (
-    <ul className="file-viewer-library" aria-label="Library">
-      {shelves.map(({ source, entries }) => (
-        <li key={source.id}>
-          <div className="file-viewer-library-shelf" title={source.path}>
-            {KIND_LABELS[source.kind]} · {shortPath(source.path)}
+        </div>
+      ) : (
+        <>
+          <label className="file-viewer-root">
+            <span className="file-viewer-root-label">Project</span>
+            <select
+              value={root}
+              onChange={(event) => onRoot(event.currentTarget.value)}
+              aria-label="Top folder"
+            >
+              {rooms.map((room) => (
+                <option key={room.nativeId} value={room.nativeId}>
+                  {
+                    room.label /* world-read-allow runtime_label: World's published room name from the World object */
+                  }
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="file-viewer-tree">
+            <FileExplorerPanel
+              key={root}
+              open
+              workspaceId={root}
+              // The pane's own room keeps the folders its Inspector tree opened.
+              folders={root === pane.workspaceId ? ownFolders : undefined}
+              onClose={() => {}}
+              onOpenFile={onOpenFile}
+            />
           </div>
-          <ul>
-            {entries.map((entry) => {
-              const item = { sourceId: source.id, path: entry.path };
-              const refused = entry.state === "refused";
-              return (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    className="file-viewer-library-entry"
-                    aria-current={
-                      activePath === libraryViewerPath(item)
-                        ? "true"
-                        : undefined
-                    }
-                    disabled={refused}
-                    title={refused ? entry.reason : entry.path}
-                    onClick={() => onOpen(item)}
-                  >
-                    {shortPath(entry.path)}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </li>
-      ))}
-    </ul>
+        </>
+      )}
+    </nav>
   );
 }

@@ -11,11 +11,14 @@ export function FilePreviewTabs({
   onClose,
   onEmptyFocus,
   dirty,
+  labels,
 }: {
   tabs: ResourceFileTabs;
   panelId: string;
   /** Tabs holding changes not saved yet, marked with a dot. */
   dirty?: ReadonlySet<string>;
+  /** Names for tabs that are not files, by their path. */
+  labels?: ReadonlyMap<string, string>;
   onSelect: (path: string) => void;
   onPin: (path: string) => void;
   onClose: (path: string) => void;
@@ -56,11 +59,12 @@ export function FilePreviewTabs({
       ref={listRef}
     >
       {tabs.paths.map((path, index) => {
-        const name = path.split("/").pop() || path;
+        const label = labels?.get(path);
+        const name = label ?? (path.split("/").pop() || path);
         const duplicateName = tabs.paths.some(
           (other) => other !== path && other.split("/").pop() === name,
         );
-        const parent = path.slice(0, -(name.length + 1));
+        const parent = label ? "" : path.slice(0, -(name.length + 1));
         const active = path === tabs.activePath;
         const preview = path === tabs.previewPath;
         const unsaved = dirty?.has(path) ?? false;
@@ -85,13 +89,15 @@ export function FilePreviewTabs({
               id={`${id}-${index}`}
               aria-controls={panelId}
               aria-selected={active}
-              aria-label={unsaved ? `${path} (unsaved changes)` : path}
+              aria-label={
+                unsaved ? `${label ?? path} (unsaved changes)` : (label ?? path)
+              }
               title={
                 preview
                   ? `${path} · Double-click to keep open`
                   : unsaved
                     ? `${path} · Unsaved changes`
-                    : path
+                    : (label ?? path)
               }
               aria-description={
                 preview
@@ -144,7 +150,7 @@ export function FilePreviewTabs({
             <button
               type="button"
               className="file-preview-tab-close"
-              aria-label={`Close ${path}`}
+              aria-label={`Close ${label ?? path}`}
               title="Close file (Delete on tab)"
               tabIndex={active ? 0 : -1}
               onClick={(event) =>

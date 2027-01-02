@@ -2,23 +2,62 @@
 
 ### Requirement: The file viewer has a navigator
 
-The file viewer SHALL show a navigator in its side panel whose top folders are the pane host's
-rooms and World's Library, picked at the top. A room shows the same Files tree Files uses; the
-Library lists its notes by source. Opening a file or note there SHALL open it in the viewer's
-tabs, and a Library note SHALL use the same viewer and editor as a file.
+The file viewer SHALL show a navigator in its side panel with a **Files | Library** switch at
+its top, Library where the pane's host has one. Files shows the host's rooms with the tree Files
+uses. Library shows the host's Library for the pane's agent's project, or another or all projects,
+in the Library's own colours, with who reads each file and the project's rules on one page.
+Opening a file on either side SHALL open it in the viewer's tabs, with the same viewer and editor.
 
 #### Scenario: Open from the navigator
 
-- **WHEN** the user picks a room in the navigator and opens a file in its tree
+- **WHEN** the user picks a room on the Files side and opens a file in its tree
 - **THEN** the file opens as a tab of the pane's viewer, read on that room's connection
-- **AND WHEN** the user picks Library and opens a note
-- **THEN** the note opens as a tab of the same viewer
+- **AND WHEN** the user switches to Library and opens a file there
+- **THEN** the file opens as a tab of the same viewer
+
+#### Scenario: The Library side
+
+- **WHEN** the user switches the navigator to Library
+- **THEN** it shows the agent's project's shelves in the Library's colours, each file with the
+  agents that read it, a project picker with all projects, and Rules on one page
 
 #### Scenario: A narrow viewer
 
 - **WHEN** the viewer is too narrow for the navigator and the file side by side
 - **THEN** the navigator hides behind a button that shows it over the file, and opening a file
   there shows the file
+
+### Requirement: One file is one tab
+
+The viewer SHALL hold each open file and its draft by the pane's connection and the file's
+absolute path on the host. Opening the same file from Files and from the Library SHALL select
+the one tab and keep its one draft; the tab keeps the way it was first read and saved.
+
+#### Scenario: The same file from both sides
+
+- **WHEN** a file the Library holds is open with unsaved changes from Files, and the user opens
+  it from the Library
+- **THEN** the viewer selects that tab, with the same draft, and no second tab opens
+
+### Requirement: The agent window opens the project's rules
+
+An agent window SHALL have a Library button where the host's Library reads that agent's harness.
+One press SHALL open the pane's viewer beside the window at the agent's project's rules on one
+page: its instructions and rules files, each with its text and the agents that read it, with the
+navigator on the Library side. Each file the Library holds SHALL show a "Read by" line naming the
+agents that load it, as the Library publishes them, with past readers marked.
+
+#### Scenario: Library button
+
+- **WHEN** the user presses Library on an agent window
+- **THEN** the viewer opens at "Rules · <project>", listing the project's instructions and rules
+  files with who reads each, and a file there opens as its own tab
+
+#### Scenario: Read by
+
+- **WHEN** a file the Library holds is shown in the viewer
+- **THEN** a "Read by" line under its bar names the agents that read it, or says nobody reads it
+  now
 
 ### Requirement: The file viewer edits text through World
 
@@ -32,7 +71,7 @@ started. Folders, binary and big files SHALL stay read-only.
 
 - **WHEN** the user clicks Edit, changes the text and presses Save or Ctrl+S
 - **THEN** the tab shows a dot while unsaved, and the save writes the file on its own host through
-  `file.write`, keeping its line endings
+  `file.write`, keeping its line endings: a CRLF file stays CRLF after editing
 - **AND WHEN** a Markdown file is shown
 - **THEN** it keeps its rendered view with a View/Edit switch, and View shows the draft
 
@@ -54,6 +93,9 @@ started. Folders, binary and big files SHALL stay read-only.
 - **WHEN** the user closes a tab or leaves the page with unsaved changes
 - **THEN** the viewer asks first; drafts live in page memory with the open files and are never
   stored
+- **AND WHEN** the pane already edits as many files as it keeps open (12) and more files open
+- **THEN** no draft is dropped: only saved files close to make room, and Edit on another file
+  says to save or discard one first
 
 ### Requirement: The file viewer window moves and resizes
 

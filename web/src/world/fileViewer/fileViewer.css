@@ -92,44 +92,6 @@
   color: var(--muted);
   font-size: 12px;
 }
-.file-viewer-library,
-.file-viewer-library ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.file-viewer-library-shelf {
-  padding: 8px 10px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file-viewer-library-entry {
-  display: block;
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 10px 4px 18px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.file-viewer-library-entry:hover,
-.file-viewer-library-entry[aria-current="true"] {
-  background: var(--panel-2);
-}
-.file-viewer-library-entry:disabled {
-  color: var(--muted);
-  cursor: default;
-}
 .file-viewer-tabs-row {
   display: flex;
   align-items: stretch;

@@ -24,6 +24,7 @@ import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
+import { editorText, lineSeparatorOf } from "./fileViewerEditorDoc";
 
 const highlightStyle = HighlightStyle.define([
   { tag: t.comment, color: "var(--syntax-comment)", fontStyle: "italic" },
@@ -85,11 +86,6 @@ const theme = EditorView.theme({
     backgroundColor: "color-mix(in srgb, var(--yellow) 58%, transparent)",
   },
 });
-
-/** The line separator the file uses, so a save keeps its line endings. */
-function lineSeparatorOf(text: string) {
-  return text.includes("\r\n") ? "\r\n" : "\n";
-}
 
 export type FileViewerEditorProps = {
   /** The text the editor opens with; a new `revision` replaces it. */
@@ -164,7 +160,8 @@ export default function FileViewerEditor({
           }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged)
-              latest.current.onChange(update.state.doc.toString());
+              // Joined with the file's own separator: a CRLF file stays CRLF.
+              latest.current.onChange(editorText(update.state));
           }),
           theme,
         ],

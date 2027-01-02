@@ -30,7 +30,10 @@ import { inspectorFileEntry } from "../../components/inspectorCheckout";
  */
 export const FILE_VIEWER_PANE_LIMIT = 24;
 /**
- * Open files (tabs) per pane; the oldest inactive one closes first.
+ * Open files (tabs) per pane; the oldest inactive saved one closes first.
+ * A tab with unsaved changes never closes by itself: at most this many
+ * files are edited at once (`fileViewerDraftsFull`), so a pane holds at
+ * most this many edited tabs and the shown one.
  * @internal
  */
 export const FILE_VIEWER_FILE_LIMIT = 12;
@@ -50,8 +53,15 @@ export type FileViewerFile = {
   error?: string;
   /** How far the file was scrolled, in pixels. */
   scroll?: number;
-  /** A Library item: read and saved through the host's Library, not Files. */
+  /**
+   * A Library item: read and saved through the host's Library, not Files.
+   * Its tab is still held by the entry's absolute path, so the same file
+   * opened from Files is this tab; the way it is read stays the one it
+   * first opened with, so its draft and base never change hands.
+   */
   library?: FileViewerLibraryItem;
+  /** Not a file: the Library's rules page for the pane's project. */
+  rules?: true;
   /** The text being edited, until saved or discarded (page memory only). */
   draft?: FileViewerDraft;
 };
@@ -85,12 +95,18 @@ export type FileViewerPane = {
   expanded?: readonly string[];
   /** The checkout picked in the pane's Files and Changes, until reload. */
   worktree?: string;
+  /** The navigator's side: Files (absent) or the host's Library. */
+  side?: "files" | "library";
   /**
-   * The navigator's top folder: a room (project) on the pane's host by its
-   * id, or the host's Library (`FILE_VIEWER_LIBRARY_ROOT`). Absent shows the
-   * pane's own room.
+   * The Files side's top folder: a room (project) on the pane's host by its
+   * id. Absent shows the pane's own room.
    */
   root?: string;
+  /**
+   * The Library side's project, by the Library's project id, or
+   * `FILE_VIEWER_ALL_PROJECTS`. Absent shows the pane's agent's project.
+   */
+  libraryProject?: string;
   /**
    * The navigator was shown or hidden by hand; absent, it shows when the
    * viewer is wide enough and hides on a narrow one (a phone's sheet).
@@ -98,8 +114,10 @@ export type FileViewerPane = {
   navigator?: boolean;
 };
 
-/** The navigator root standing for the host's Library. */
-export const FILE_VIEWER_LIBRARY_ROOT = "library";
+/** The Library side's choice standing for every project. */
+export const FILE_VIEWER_ALL_PROJECTS = "all";
+/** The tab holding the Library's rules page; never a file's path. */
+export const FILE_VIEWER_RULES_TAB = "library:rules";
 
 type FileViewerState = {
   /** Every pane with viewer state, most recently used first. */
@@ -188,14 +206,21 @@ export function fileViewerPath(path: string, root?: string | null): string {
   return root ? absolutePath(root, inspectorFileEntry(path)) : path;
 }
 
-/** The tab a Library item is held by, apart from the same file in Files. */
-export function libraryViewerPath(item: FileViewerLibraryItem): string {
-  return `library:${item.sourceId}:${item.path}`;
-}
-
 /** Whether the file has changes not saved yet. */
 export function fileViewerDirty(file: Pick<FileViewerFile, "draft">): boolean {
   return Boolean(file.draft && file.draft.text !== file.draft.original);
+}
+
+/**
+ * Whether the pane already edits as many files as it keeps: another file
+ * starts editing only once one is saved, discarded or closed.
+ */
+export function fileViewerDraftsFull(
+  pane: Pick<FileViewerPane, "files">,
+): boolean {
+  return (
+    pane.files.filter((file) => file.draft).length >= FILE_VIEWER_FILE_LIMIT
+  );
 }
 
 /** @internal */
@@ -229,13 +254,13 @@ function boundFiles(
 ): FileViewerFile[] {
   const kept = [...files];
   while (kept.length > FILE_VIEWER_FILE_LIMIT) {
-    // Unsaved changes are never dropped while a saved file can close instead.
+    // Unsaved changes are never dropped: only a saved file closes, and the
+    // edited ones are bounded by `fileViewerDraftsFull`.
     const clean = kept.findIndex(
       (file) => file.path !== activePath && !fileViewerDirty(file),
     );
-    const index =
-      clean >= 0 ? clean : kept.findIndex((file) => file.path !== activePath);
-    kept.splice(index < 0 ? 0 : index, 1);
+    if (clean < 0) break;
+    kept.splice(clean, 1);
   }
   return kept;
 }
@@ -273,10 +298,15 @@ function withPane(
   state: FileViewerState,
   pane: FileViewerPane,
 ): FileViewerState["panes"] {
-  return [pane, ...state.panes.filter((entry) => entry.key !== pane.key)].slice(
-    0,
-    FILE_VIEWER_PANE_LIMIT,
-  );
+  const kept = [pane, ...state.panes.filter((entry) => entry.key !== pane.key)];
+  // The least recently used pane goes first, but never one with unsaved
+  // changes: those leave only when their pane closes (`pruneFileViewer`).
+  for (let index = kept.length - 1; kept.length > FILE_VIEWER_PANE_LIMIT; ) {
+    if (index <= 0) break;
+    if (!kept[index]!.files.some(fileViewerDirty)) kept.splice(index, 1);
+    index -= 1;
+  }
+  return kept;
 }
 
 function updatePane(
@@ -304,12 +334,16 @@ export function openFileInViewer(
   request: FileViewerOpen,
 ): FileViewerState {
   if (!validPath(request.path) || !validRef(request)) return state;
+  if (request.path === FILE_VIEWER_RULES_TAB) return state;
   const pane = paneFor(state, request);
   const previous = pane.files.find((entry) => entry.path === request.path);
-  const library =
-    request.library &&
-    validId(request.library.sourceId) &&
-    validPath(request.library.path)
+  // One file, one tab: an open tab keeps the way it is read, whichever
+  // entry point opens the same absolute path again.
+  const library = previous
+    ? previous.library
+    : request.library &&
+        validId(request.library.sourceId) &&
+        validPath(request.library.path)
       ? { sourceId: request.library.sourceId, path: request.library.path }
       : undefined;
   const file: FileViewerFile = {
@@ -325,8 +359,19 @@ export function openFileInViewer(
     // Reopening a file keeps its unsaved changes.
     ...(previous?.draft ? { draft: previous.draft } : {}),
   };
+  return showTab(state, pane, file, request.besideId);
+}
+
+/** Show `file` as the pane's active tab, opening or raising its window. */
+function showTab(
+  state: FileViewerState,
+  pane: FileViewerPane,
+  file: FileViewerFile,
+  besideId: string | undefined,
+): FileViewerState {
+  const previous = pane.files.some((entry) => entry.path === file.path);
   const nextFiles = previous
-    ? pane.files.map((entry) => (entry === previous ? file : entry))
+    ? pane.files.map((entry) => (entry.path === file.path ? file : entry))
     : [...pane.files, file];
   const key = pane.key;
   const isOpen = state.open.includes(key);
@@ -344,12 +389,33 @@ export function openFileInViewer(
     windows: {
       ...state.windows,
       [key]: {
-        besideId: window?.besideId ?? request.besideId,
+        besideId: window?.besideId ?? besideId,
         focus: (window?.focus ?? 0) + 1,
         opened,
       },
     },
   };
+}
+
+/**
+ * Open the Library's rules page in the pane's viewer, on the Library side
+ * at the pane's agent's project (the agent window's Library button).
+ * @internal
+ */
+export function openLibraryRules(
+  state: FileViewerState,
+  request: FileViewerPaneRef & { besideId?: string },
+): FileViewerState {
+  if (!validRef(request)) return state;
+  const pane: FileViewerPane = { ...paneFor(state, request), side: "library" };
+  // The page follows the agent's project again.
+  delete pane.libraryProject;
+  return showTab(
+    state,
+    pane,
+    { path: FILE_VIEWER_RULES_TAB, rules: true },
+    request.besideId,
+  );
 }
 
 /** @internal */
@@ -458,6 +524,11 @@ export function editViewerFile(
   base: string,
 ): FileViewerState {
   if (!base) return state;
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (!pane) return state;
+  const shown = pane.files.find((file) => file.path === path);
+  if (!shown || shown.rules || (!shown.draft && fileViewerDraftsFull(pane)))
+    return state;
   return updateFile(state, key, path, (file) =>
     file.draft
       ? file.draft.editing
@@ -585,6 +656,31 @@ export function chooseViewerRoot(
   );
 }
 
+/** Show the navigator's Files or Library side. @internal */
+export function chooseViewerSide(
+  state: FileViewerState,
+  key: string,
+  side: "files" | "library",
+): FileViewerState {
+  return updatePane(state, key, (pane) =>
+    (pane.side ?? "files") === side ? pane : { ...pane, side },
+  );
+}
+
+/** Show another project on the Library side and its rules page. @internal */
+export function chooseViewerLibraryProject(
+  state: FileViewerState,
+  key: string,
+  project: string,
+): FileViewerState {
+  if (!validId(project)) return state;
+  return updatePane(state, key, (pane) =>
+    pane.libraryProject === project
+      ? pane
+      : { ...pane, libraryProject: project },
+  );
+}
+
 /** Show or hide the pane's navigator. @internal */
 export function showViewerNavigator(
   state: FileViewerState,
@@ -663,6 +759,8 @@ export function createFileViewerStore() {
       return state.panes.find((pane) => pane.key === key) ?? null;
     },
     open: (request: FileViewerOpen) => update(openFileInViewer(state, request)),
+    openRules: (request: FileViewerPaneRef & { besideId?: string }) =>
+      update(openLibraryRules(state, request)),
     select: (key: string, path: string) =>
       update(selectViewerFile(state, key, path)),
     closeFile: (key: string, path: string) =>
@@ -689,6 +787,10 @@ export function createFileViewerStore() {
       update(chooseViewerWorktree(state, ref, worktree)),
     chooseRoot: (key: string, root: string) =>
       update(chooseViewerRoot(state, key, root)),
+    chooseSide: (key: string, side: "files" | "library") =>
+      update(chooseViewerSide(state, key, side)),
+    chooseLibraryProject: (key: string, project: string) =>
+      update(chooseViewerLibraryProject(state, key, project)),
     showNavigator: (key: string, shown: boolean) =>
       update(showViewerNavigator(state, key, shown)),
     prune: (livePanes: (connectionId: string) => ReadonlySet<string> | null) =>

@@ -43,6 +43,7 @@ import { InspectorLoadingShell } from "../components/InspectorLoadingShell";
 import { ThemeScope } from "../themeScope";
 import { AgentIdentityChoices } from "./AgentIdentityChoices";
 import { AgentProfileLink } from "./AgentProfileLink";
+import { AgentLibraryButton } from "./fileViewer/AgentLibraryButton";
 import { AgentMemoryLink } from "./memory/AgentMemoryLink";
 import { InspectorPaneSelector } from "./InspectorPaneSelector";
 import {
@@ -843,6 +844,19 @@ function InspectorResources({
                         </>
                       ) : null}
                     </TerminalAppearanceEditor>
+                  ) : undefined
+                }
+                agentLibrary={
+                  conversation.context.kind === "agent" &&
+                  conversation.paneId &&
+                  workspace ? (
+                    <AgentLibraryButton
+                      connectionId={conversation.connectionId}
+                      paneId={conversation.paneId}
+                      workspaceId={workspace.workspace_id}
+                      harness={conversation.context.agent}
+                      besideId={agentWindowId}
+                    />
                   ) : undefined
                 }
                 paneMap={

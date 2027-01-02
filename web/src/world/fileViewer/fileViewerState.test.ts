@@ -3,10 +3,12 @@ import {
   EMPTY_FILE_VIEWER,
   FILE_VIEWER_EXPANDED_LIMIT,
   FILE_VIEWER_FILE_LIMIT,
-  FILE_VIEWER_LIBRARY_ROOT,
   FILE_VIEWER_PANE_LIMIT,
+  FILE_VIEWER_RULES_TAB,
   changeViewerDraft,
+  chooseViewerLibraryProject,
   chooseViewerRoot,
+  chooseViewerSide,
   chooseViewerWorktree,
   closeViewerFile,
   closeViewerWindow,
@@ -14,9 +16,10 @@ import {
   editViewerFile,
   expandViewerFolders,
   fileViewerDirty,
+  fileViewerDraftsFull,
   fileViewerPaneKey,
-  libraryViewerPath,
   livePaneIds,
+  openLibraryRules,
   openFileInViewer,
   pruneFileViewer,
   resetViewerDraft,
@@ -390,23 +393,114 @@ describe("file viewer drafts (#2035)", () => {
     expect(paths).not.toContain("/repo/f0.ts");
   });
 
-  test("a Library item is its own tab, apart from the same file in Files", () => {
-    const item = { sourceId: "src-1", path: "/work/example/notes/MEMORY.md" };
-    const tab = libraryViewerPath(item);
-    let state = open(EMPTY_FILE_VIEWER, item.path);
-    state = open(state, tab, { library: item });
-    expect(state.panes[0]?.files).toEqual([
-      { path: item.path },
-      { path: tab, library: item },
+  test("unsaved drafts are never dropped: twelve edited tabs and a thirteenth keep every draft", () => {
+    let state = EMPTY_FILE_VIEWER;
+    const edited = Array.from(
+      { length: FILE_VIEWER_FILE_LIMIT },
+      (_, index) => `/repo/e${index}.ts`,
+    );
+    for (const path of edited) {
+      state = open(state, path);
+      state = editViewerFile(state, key, path, "old", `fp-${path}`);
+      state = changeViewerDraft(state, key, path, `new ${path}`);
+    }
+    expect(fileViewerDraftsFull(state.panes[0]!)).toBe(true);
+    state = open(state, "/repo/thirteenth.ts");
+    const files = state.panes[0]!.files;
+    expect(files.map((entry) => entry.path)).toEqual([
+      ...edited,
+      "/repo/thirteenth.ts",
     ]);
+    for (const path of edited)
+      expect(file(state, path)?.draft?.text).toBe(`new ${path}`);
+    // A thirteenth edit waits until one is saved, discarded or closed.
+    expect(
+      editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13"),
+    ).toBe(state);
+    state = resetViewerDraft(state, key, edited[0]!, null);
+    expect(fileViewerDraftsFull(state.panes[0]!)).toBe(false);
+    state = editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13");
+    expect(file(state, "/repo/thirteenth.ts")?.draft?.base).toBe("fp13");
+  });
+
+  test("a pane with unsaved changes outlives the kept-pane limit", () => {
+    let state = editViewerFile(open(), key, "/repo/a.md", "a", "fp");
+    state = changeViewerDraft(state, key, "/repo/a.md", "a2");
+    for (let index = 0; index <= FILE_VIEWER_PANE_LIMIT; index += 1)
+      state = openFileInViewer(state, {
+        connectionId: "local",
+        paneId: `other-${index}`,
+        workspaceId: "w1",
+        path: "/repo/x.ts",
+      });
+    expect(state.panes).toHaveLength(FILE_VIEWER_PANE_LIMIT);
+    expect(
+      state.panes.find((entry) => entry.key === key)?.files[0]?.draft?.text,
+    ).toBe("a2");
+  });
+
+  test("one file, one tab: Files and the Library open the same tab and draft", () => {
+    const library = { sourceId: "src-1", path: "MEMORY.md" };
+    const path = "/work/example/notes/MEMORY.md";
+    // Opened from Files first: the Library's open selects that tab.
+    let state = open(EMPTY_FILE_VIEWER, path);
+    state = editViewerFile(state, key, path, "one", "fp1");
+    state = changeViewerDraft(state, key, path, "mine");
+    state = open(state, path, { library });
+    expect(state.panes[0]?.files).toHaveLength(1);
+    expect(file(state, path)).toMatchObject({ draft: { text: "mine" } });
+    expect(file(state, path)?.library).toBeUndefined();
+    // Opened from the Library first: Files selects it, read the same way.
+    let other = open(EMPTY_FILE_VIEWER, path, { library });
+    other = editViewerFile(other, key, path, "one", "rev1");
+    other = changeViewerDraft(other, key, path, "mine");
+    other = open(other, path, { line: 2 });
+    expect(other.panes[0]?.files).toEqual([
+      {
+        path,
+        library,
+        line: 2,
+        draft: { text: "mine", original: "one", base: "rev1", editing: true },
+      },
+    ]);
+  });
+
+  test("the Library button opens the rules page on the Library side", () => {
+    let state = open();
+    state = chooseViewerLibraryProject(state, key, "proj-2");
+    state = openLibraryRules(state, { ...pane, besideId: "agent-1" });
+    const shown = state.panes[0]!;
+    expect(shown.side).toBe("library");
+    // The page follows the agent's project again.
+    expect(shown.libraryProject).toBeUndefined();
+    expect(shown.activePath).toBe(FILE_VIEWER_RULES_TAB);
+    expect(shown.files.at(-1)).toEqual({
+      path: FILE_VIEWER_RULES_TAB,
+      rules: true,
+    });
+    expect(state.open).toEqual([key]);
+    // Pressing it again raises the same tab, and it is never edited.
+    const again = openLibraryRules(state, pane);
+    expect(again.panes[0]?.files).toHaveLength(2);
+    expect(editViewerFile(again, key, FILE_VIEWER_RULES_TAB, "x", "fp")).toBe(
+      again,
+    );
+    // A file open cannot take the rules tab's place.
+    expect(open(again, FILE_VIEWER_RULES_TAB)).toBe(again);
   });
 
   test("the navigator's root and visibility stay with the pane", () => {
     let state = open();
     expect(state.panes[0]?.root).toBeUndefined();
-    state = chooseViewerRoot(state, key, FILE_VIEWER_LIBRARY_ROOT);
-    expect(state.panes[0]?.root).toBe(FILE_VIEWER_LIBRARY_ROOT);
-    expect(chooseViewerRoot(state, key, FILE_VIEWER_LIBRARY_ROOT)).toBe(state);
+    state = chooseViewerRoot(state, key, "w2");
+    expect(state.panes[0]?.root).toBe("w2");
+    expect(chooseViewerRoot(state, key, "w2")).toBe(state);
+    expect(state.panes[0]?.side).toBeUndefined();
+    state = chooseViewerSide(state, key, "library");
+    expect(state.panes[0]?.side).toBe("library");
+    expect(chooseViewerSide(state, key, "library")).toBe(state);
+    state = chooseViewerLibraryProject(state, key, "all");
+    expect(state.panes[0]?.libraryProject).toBe("all");
     expect(state.panes[0]?.navigator).toBeUndefined();
     state = showViewerNavigator(state, key, false);
     expect(state.panes[0]?.navigator).toBe(false);

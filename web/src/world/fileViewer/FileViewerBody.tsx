@@ -4,6 +4,8 @@
  * is in (a Library item through the host's Library). An editable text file
  * switches between its rendered view and the editor (#2035); the draft stays
  * with its tab in page memory and saves through World to the file's host.
+ * A file the Library holds says which agents read it, and the Library's
+ * rules tab shows the project's rules on one page.
  */
 import { PanelLeft } from "lucide-react";
 import {
@@ -46,12 +48,12 @@ import {
   saveViewerFile,
   type FileViewerSaveFailure,
 } from "./fileViewerSave";
+import type { LibraryFile } from "./fileViewerLibraryModel";
 import {
-  FILE_VIEWER_LIBRARY_ROOT,
+  FILE_VIEWER_RULES_TAB,
   fileViewerDirty,
-  libraryViewerPath,
+  fileViewerDraftsFull,
   type FileViewerFile,
-  type FileViewerLibraryItem,
   type FileViewerPane,
   type FileViewerStore,
 } from "./fileViewerState";
@@ -64,6 +66,13 @@ const LazyFileViewerNavigator = lazyWithReload(
   "file-viewer-navigator",
   () => import("./FileViewerNavigator"),
 );
+const LazyFileViewerLibrary = lazyWithReload(
+  "file-viewer-library",
+  () => import("./FileViewerLibrary"),
+);
+const TAB_LABELS: ReadonlyMap<string, string> = new Map([
+  [FILE_VIEWER_RULES_TAB, "Rules"],
+]);
 
 type FileRead = {
   preview: FilePreview | null;
@@ -161,6 +170,7 @@ export function FileViewerBody({
   const saves = useRef(new Map<string, number>());
   const activePath = pane.activePath;
   const active = pane.files.find((file) => file.path === activePath) ?? null;
+  const rulesShown = Boolean(active?.rules);
   const panelId = `file-viewer-panel-${useMemo(
     () => pane.key.replace(/[^a-z0-9]+/gi, "-"),
     [pane.key],
@@ -275,7 +285,8 @@ export function FileViewerBody({
 
   // Read the shown file when it changes or its connection comes back: a
   // cached text shows at once while the file is read again.
-  const readPath = active && !active.error ? active.path : null;
+  const readPath =
+    active && !active.error && !active.rules ? active.path : null;
   useEffect(() => {
     if (!readPath) return;
     if (!readsRef.current[readPath]?.preview) read(readPath, false);
@@ -342,24 +353,34 @@ export function FileViewerBody({
     },
     [store, pane.connectionId, pane.paneId, pane.workspaceId, uncover],
   );
+  // A Library file opens as the tab for its absolute path: the same tab
+  // Files opens, read through whichever opened it first.
   const openLibrary = useCallback(
-    (item: FileViewerLibraryItem) => {
+    (file: LibraryFile) => {
       store.open({
         connectionId: pane.connectionId,
         paneId: pane.paneId,
         workspaceId: pane.workspaceId,
-        path: libraryViewerPath(item),
-        library: item,
+        path: file.path,
+        library: { sourceId: file.source.id, path: file.entry.path },
       });
       uncover();
     },
     [store, pane.connectionId, pane.paneId, pane.workspaceId, uncover],
   );
+  const openRules = useCallback(() => {
+    store.openRules({
+      connectionId: pane.connectionId,
+      paneId: pane.paneId,
+      workspaceId: pane.workspaceId,
+    });
+    uncover();
+  }, [store, pane.connectionId, pane.paneId, pane.workspaceId, uncover]);
 
   const edit = useFileViewerEdit({
     pane,
-    active,
-    current,
+    active: rulesShown ? null : active,
+    current: rulesShown ? null : current,
     store,
     readWorkspaceId,
     unavailable,
@@ -400,13 +421,10 @@ export function FileViewerBody({
   };
 
   const root =
-    pane.root === FILE_VIEWER_LIBRARY_ROOT
-      ? libraryOffered
-        ? FILE_VIEWER_LIBRARY_ROOT
-        : pane.workspaceId
-      : pane.root && rooms.some((room) => room.nativeId === pane.root)
-        ? pane.root
-        : pane.workspaceId;
+    pane.root && rooms.some((room) => room.nativeId === pane.root)
+      ? pane.root
+      : pane.workspaceId;
+  const side = pane.side === "library" && libraryOffered ? "library" : "files";
   const navigator =
     pane.navigator === undefined ? "auto" : pane.navigator ? "shown" : "hidden";
   const navRef = useRef<HTMLDivElement>(null);
@@ -429,11 +447,17 @@ export function FileViewerBody({
             pane={pane}
             rooms={rooms}
             library={libraryOffered ? libraryTarget : null}
+            side={side}
             root={root}
             activePath={activePath}
+            onSide={(next) => store.chooseSide(pane.key, next)}
             onRoot={(next) => store.chooseRoot(pane.key, next)}
+            onLibraryProject={(next) =>
+              store.chooseLibraryProject(pane.key, next)
+            }
             onOpenFile={openAbsolute}
             onOpenLibrary={openLibrary}
+            onRules={openRules}
           />
         </Suspense>
       </div>
@@ -452,13 +476,39 @@ export function FileViewerBody({
             tabs={tabs}
             panelId={panelId}
             dirty={dirtyPaths}
+            labels={TAB_LABELS}
             onSelect={(path) => store.select(pane.key, path)}
             onPin={() => {}}
             onClose={closeFile}
             onEmptyFocus={() => {}}
           />
         </div>
-        {active && current ? (
+        {active && rulesShown ? (
+          <div
+            className="file-viewer-detail file-viewer-library-page"
+            id={panelId}
+            role="tabpanel"
+          >
+            {libraryTarget && libraryOffered ? (
+              <Suspense
+                fallback={
+                  <p className="file-viewer-empty">Reading the Library…</p>
+                }
+              >
+                <LazyFileViewerLibrary
+                  part="page"
+                  pane={pane}
+                  target={libraryTarget}
+                  onOpen={openLibrary}
+                />
+              </Suspense>
+            ) : (
+              <p className="file-viewer-empty" role="status">
+                The Library is not available on this host now.
+              </p>
+            )}
+          </div>
+        ) : active && current ? (
           <div
             ref={detailRef}
             className="file-viewer-detail"
@@ -466,6 +516,15 @@ export function FileViewerBody({
             role="tabpanel"
           >
             {edit.bar}
+            {libraryTarget && libraryOffered && !active.error ? (
+              <Suspense fallback={null}>
+                <LazyFileViewerLibrary
+                  part="readBy"
+                  target={libraryTarget}
+                  path={active.path}
+                />
+              </Suspense>
+            ) : null}
             {current.deleted && current.preview ? (
               <div className="file-viewer-notice" role="status">
                 Deleted · showing the last text
@@ -669,6 +728,8 @@ function useFileViewerEdit({
   ]);
 
   const editing = Boolean(draft?.editing && !readOnly);
+  // Unsaved drafts are never dropped, so a new edit waits for a free one.
+  const draftsFull = !draft && fileViewerDraftsFull(pane);
   const shownPreview = useMemo(
     () =>
       preview && draft && preview.text !== draft.text
@@ -708,7 +769,8 @@ function useFileViewerEdit({
               <button
                 type="button"
                 aria-pressed={editing}
-                disabled={Boolean(readOnly)}
+                disabled={Boolean(readOnly) || draftsFull}
+                title={draftsFull ? DRAFTS_FULL : undefined}
                 onClick={() => {
                   if (draft) store.show(pane.key, active.path, true);
                   else if (diskText !== null && diskBase)
@@ -750,7 +812,11 @@ function useFileViewerEdit({
               </>
             ) : null}
             <span className="file-viewer-save-status" role="status">
-              {dirty ? "Unsaved changes" : (notice ?? "")}
+              {dirty
+                ? "Unsaved changes"
+                : draftsFull
+                  ? DRAFTS_FULL
+                  : (notice ?? "")}
             </span>
           </>
         )}
@@ -793,6 +859,8 @@ function useFileViewerEdit({
 
   return { bar, editing, epoch, save, shownPreview };
 }
+
+const DRAFTS_FULL = "Save or discard a file first to edit another";
 
 /** How long scrolling rests before its position is kept. */
 const SCROLL_REMEMBER_MS = 250;
