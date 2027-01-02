@@ -133,6 +133,20 @@ export class VaultUnreadableError extends VaultUnavailableError {}
 /** What `herdr-world vault reset` tells the owner to do instead. */
 export const VAULT_RESET_COMMAND = "herdr-world vault reset";
 
+/**
+ * Who can still sign in while World can't open its vault: World signs with a
+ * stand-in session key this computer's CLI shares (`session-standin.json`),
+ * so `herdr-world open`, `pair` and sign-in codes work, and a password if one
+ * was chosen or set at start; devices signed in earlier and the recovery key
+ * wait for the vault's own session key.
+ */
+export function unreadableVaultSignIn(hasPassword: boolean): string {
+  const ways = hasPassword
+    ? "`herdr-world open`, `herdr-world pair`, sign-in codes and your own password still sign you in"
+    : "`herdr-world open`, `herdr-world pair` and sign-in codes still sign you in";
+  return `Until then ${ways}, and this computer's CLI keeps working; devices signed in earlier and the recovery key work again once it opens.`;
+}
+
 export interface Vault {
   get(name: VaultSecretName): string | undefined;
   /** Store a value, or remove it with `undefined` or an empty string. */

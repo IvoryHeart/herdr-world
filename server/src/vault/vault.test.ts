@@ -26,6 +26,7 @@ import {
 } from "../config/session-secret";
 import {
   openVault,
+  unreadableVaultSignIn,
   type Vault,
   VaultUnavailableError,
   VaultUnreadableError,
@@ -921,4 +922,20 @@ describe("moving older files in", () => {
       "login.token",
     ]);
   });
+});
+
+test("while World can't open its vault, the start log names only what signs in", () => {
+  // The stand-in session key keeps the CLI, `open`, `pair` and codes
+  // working; earlier devices and the recovery key wait for the vault's key.
+  for (const hasPassword of [true, false]) {
+    const said = unreadableVaultSignIn(hasPassword);
+    expect(said).toContain("`herdr-world open`, `herdr-world pair`");
+    expect(said).toContain("sign-in codes");
+    expect(said).toContain("this computer's CLI keeps working");
+    expect(said).toContain(
+      "devices signed in earlier and the recovery key work again once it opens",
+    );
+  }
+  expect(unreadableVaultSignIn(true)).toContain("your own password");
+  expect(unreadableVaultSignIn(false)).not.toContain("password");
 });
