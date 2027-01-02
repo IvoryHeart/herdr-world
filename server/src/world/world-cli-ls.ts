@@ -94,6 +94,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
       label: connection.label,
       generation: connection.generation,
       current: connection.actionable && !connection.stale,
+      // World is still recording the agents its read saw here: IDs and
+      // conversations follow in the next revision (#1928).
+      ...(connection.agents_reading ? { agents_reading: true } : {}),
       // What World may do on the host, as every view reads it
       // (shared/worldFacts.ts).
       ...(connection.authority

@@ -9,6 +9,7 @@ import {
   hostAttachScript,
   hostFailure,
   hostListScript,
+  hostRevealScript,
   hostStartScript,
   hostStopScript,
   type IdeHostRoot,
@@ -33,7 +34,9 @@ import {
   ideServerArgs,
   ideUsesConnectionToken,
 } from "./providers";
-import { IDE_TOKEN_COOKIE, type IdeUpstream, ideBasePath } from "./proxy";
+import { revealInWorkbench } from "./instance-reveal";
+import { systemIdeProbe } from "./system-probe";
+import { type IdeUpstream, ideBasePath } from "./proxy";
 import type { IdeServerRecord } from "./settings";
 
 export type {
@@ -51,6 +54,7 @@ import type {
   IdeInstanceView,
   IdeOpenRequest,
   IdeProbe,
+  IdeRevealRequest,
   IdeStopResult,
 } from "./instance-types";
 import { instanceView } from "./instance-types";
@@ -95,26 +99,6 @@ const STARTING_LOOK_MS = 200;
 const STARTING_LOOKS = 25;
 /** VS Code retried its server download this often while World waited. */
 const DOWNLOAD_RETRIES = 2;
-
-export const systemIdeProbe: IdeProbe = async (upstream) => {
-  try {
-    const response = await fetch(
-      `http://localhost${upstream.stripsBasePath ? "/" : `${ideBasePath(upstream.instanceId)}/`}`,
-      {
-        unix: upstream.socketPath,
-        headers: upstream.token
-          ? { cookie: `${IDE_TOKEN_COOKIE}=${upstream.token}` }
-          : {},
-        redirect: "manual",
-        signal: AbortSignal.timeout(5_000),
-      } as RequestInit,
-    );
-    await response.body?.cancel();
-    return response.status;
-  } catch {
-    return null;
-  }
-};
 
 const hostOf = (ssh?: { destination: string }) =>
   ssh ? `ssh:${ssh.destination}` : "local";
@@ -851,6 +835,23 @@ export class IdeInstances {
       );
       return { ok: false, reason } as const;
     });
+  }
+
+  /** Opens a file in one Code page's window, in place (instance-reveal.ts). */
+  reveal(id: string, generation: number, request: IdeRevealRequest) {
+    const stdin = `${request.page}\n${request.file}\n${request.line ?? ""}\n`;
+    const run = (instance: Instance) =>
+      this.run(
+        this.target(instance),
+        hostRevealScript(this.rootFor(instance), id, this.options.worldId()),
+        { stdin, timeoutMs: HOST_RUN_TIMEOUT_MS },
+      );
+    return revealInWorkbench(
+      () => this.byId.get(id),
+      generation,
+      run,
+      this.sleep,
+    );
   }
 
   /** How the last Open of one went: it started the server, or attached. */

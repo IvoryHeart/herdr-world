@@ -26,9 +26,12 @@ import { navigatorHostGroups } from "./navigatorGroups";
 export function WorldNavigator({
   world,
   onSelect,
+  onOpenInCode,
 }: {
   world: WorldObject;
   onSelect(node: WorldObjectNode, view?: InspectorView): void | Promise<void>;
+  /** A room's menu: show its project in the Code view (#1942). */
+  onOpenInCode?(node: WorldObjectNode): void;
 }) {
   // Every shell render reaches here; project only when the World changes.
   const projection = useMemo(() => projectWorldTree(world), [world]);
@@ -170,6 +173,17 @@ export function WorldNavigator({
                   }
                   onReviewChanges={(workspace) =>
                     selectWorkspace(workspace.workspace_id, "changes")
+                  }
+                  onOpenInCode={
+                    onOpenInCode
+                      ? (workspace) => {
+                          const node = spaces.find(
+                            (space) =>
+                              space.nativeId === workspace.workspace_id,
+                          );
+                          if (node) onOpenInCode(node);
+                        }
+                      : undefined
                   }
                   onBrowseFilesForAgent={(pane) =>
                     selectPane(pane.pane_id, "files")

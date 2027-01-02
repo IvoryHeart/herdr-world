@@ -2,7 +2,6 @@ import { beginTownStartup, releaseTownStartup } from "./townStartup";
 import { useAssistantShow } from "./useAssistantShow";
 import { useSpacesCore } from "./useSpacesCore";
 import { useWorldAsks } from "./worldAsks";
-import { WORLD_SHOW_TOWN_EVENT } from "./town/townPlaceRequest";
 import "./world.css";
 import "./windows/WorldLayout.css";
 
@@ -35,6 +34,8 @@ import {
 import { coreAuthorityFrom, provideFloatShellAuthority } from "./floatShell";
 import { worldRuntimeStore } from "./runtimeStore";
 import type { WorldObjectNode } from "./worldObject";
+import { useCodeFront } from "./code/useCodeFront";
+import { useViewRequests } from "./useViewRequests";
 import {
   currentFoundationWorld,
   FoundationStartupRelease,
@@ -351,17 +352,8 @@ export default function WorldFoundationApp() {
     }
   };
 
-  // A Town place another view opens (Board's Apartments opening the
-  // observatory, requestTownPlace) shows Town first.
-  const showTown = useRef(() => {});
-  showTown.current = () => {
-    if (view !== "town") setView("town");
-  };
-  useEffect(() => {
-    const show = () => showTown.current();
-    window.addEventListener(WORLD_SHOW_TOWN_EVENT, show);
-    return () => window.removeEventListener(WORLD_SHOW_TOWN_EVENT, show);
-  }, []);
+  useViewRequests(view, setView);
+  const code = useCodeFront(view);
 
   // World's one search (#1329, #1355, #1356): the whole World object, in
   // every view, on every connected host whatever the Hosts filter shows.
@@ -605,6 +597,7 @@ export default function WorldFoundationApp() {
           // On a phone an open agent window's own bar replaces the topbar:
           // one bar, with Back, the views and the window's actions.
           topbarHidden={Boolean(canReturnToView)}
+          {...code.shell}
           // Every World view opens full-bleed: Zen with the floating view
           // picker is the default, one choice for all views, kept apart from
           // the shell's own Zen setting. On a phone, Zen covers every root
@@ -652,7 +645,12 @@ export default function WorldFoundationApp() {
               {({ shown }) => (
                 <WorldNavigator
                   world={shown}
+                  onOpenInCode={code.openInCode}
                   onSelect={async (node, requestedView) => {
+                    if (code.follow(node, requestedView)) {
+                      onSelectionAdmitted();
+                      return;
+                    }
                     if (node.kind === "host") return;
                     if (view === "spaces") {
                       // A live herdr-core terminal shows in Spaces as Cmd+K's
