@@ -727,9 +727,10 @@ function useFileViewerEdit({
     read,
   ]);
 
-  const editing = Boolean(draft?.editing && !readOnly);
-  // Unsaved drafts are never dropped, so a new edit waits for a free one.
-  const draftsFull = !draft && fileViewerDraftsFull(pane);
+  // Unsaved drafts are never dropped, so a new edit waits for a free place;
+  // a saved draft holds none and shows its file until one is free.
+  const draftsFull = active ? fileViewerDraftsFull(pane, active.path) : false;
+  const editing = Boolean(draft?.editing && !readOnly && !draftsFull);
   const shownPreview = useMemo(
     () =>
       preview && draft && preview.text !== draft.text

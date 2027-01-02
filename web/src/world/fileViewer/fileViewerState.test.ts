@@ -404,7 +404,10 @@ describe("file viewer drafts (#2035)", () => {
       state = editViewerFile(state, key, path, "old", `fp-${path}`);
       state = changeViewerDraft(state, key, path, `new ${path}`);
     }
-    expect(fileViewerDraftsFull(state.panes[0]!)).toBe(true);
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      true,
+    );
+    expect(fileViewerDraftsFull(state.panes[0]!, edited[0]!)).toBe(false);
     state = open(state, "/repo/thirteenth.ts");
     const files = state.panes[0]!.files;
     expect(files.map((entry) => entry.path)).toEqual([
@@ -418,9 +421,52 @@ describe("file viewer drafts (#2035)", () => {
       editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13"),
     ).toBe(state);
     state = resetViewerDraft(state, key, edited[0]!, null);
-    expect(fileViewerDraftsFull(state.panes[0]!)).toBe(false);
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      false,
+    );
     state = editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13");
     expect(file(state, "/repo/thirteenth.ts")?.draft?.base).toBe("fp13");
+  });
+
+  test("saving one of twelve edited files frees its place for another edit", () => {
+    let state = EMPTY_FILE_VIEWER;
+    const edited = Array.from(
+      { length: FILE_VIEWER_FILE_LIMIT },
+      (_, index) => `/repo/e${index}.ts`,
+    );
+    for (const path of edited) {
+      state = open(state, path);
+      state = editViewerFile(state, key, path, "old", `fp-${path}`);
+      state = changeViewerDraft(state, key, path, `new ${path}`);
+    }
+    state = open(state, "/repo/thirteenth.ts");
+    expect(
+      editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13"),
+    ).toBe(state);
+
+    // Select and save one of the twelve: its draft stays, now unchanged.
+    const saved = edited[3]!;
+    state = selectViewerFile(state, key, saved);
+    state = savedViewerDraft(state, key, saved, `new ${saved}`, "fp-saved");
+    expect(file(state, saved)?.draft?.editing).toBe(true);
+    expect(fileViewerDirty(file(state, saved)!)).toBe(false);
+
+    // The thirteenth now edits.
+    state = selectViewerFile(state, key, "/repo/thirteenth.ts");
+    expect(fileViewerDraftsFull(state.panes[0]!, "/repo/thirteenth.ts")).toBe(
+      false,
+    );
+    state = editViewerFile(state, key, "/repo/thirteenth.ts", "text", "fp13");
+    state = changeViewerDraft(state, key, "/repo/thirteenth.ts", "text 2");
+    expect(fileViewerDirty(file(state, "/repo/thirteenth.ts")!)).toBe(true);
+
+    // The saved file holds no place any more: back at twelve unsaved
+    // files, it waits too, and typing into it changes nothing.
+    expect(fileViewerDraftsFull(state.panes[0]!, saved)).toBe(true);
+    expect(changeViewerDraft(state, key, saved, "more")).toBe(state);
+    expect(
+      state.panes[0]!.files.filter((entry) => fileViewerDirty(entry)),
+    ).toHaveLength(FILE_VIEWER_FILE_LIMIT);
   });
 
   test("a pane with unsaved changes outlives the kept-pane limit", () => {

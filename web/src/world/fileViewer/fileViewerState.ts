@@ -32,8 +32,8 @@ export const FILE_VIEWER_PANE_LIMIT = 24;
 /**
  * Open files (tabs) per pane; the oldest inactive saved one closes first.
  * A tab with unsaved changes never closes by itself: at most this many
- * files are edited at once (`fileViewerDraftsFull`), so a pane holds at
- * most this many edited tabs and the shown one.
+ * files have unsaved changes at once (`fileViewerDraftsFull`), so a pane
+ * holds at most this many edited tabs and the shown one.
  * @internal
  */
 export const FILE_VIEWER_FILE_LIMIT = 12;
@@ -212,15 +212,22 @@ export function fileViewerDirty(file: Pick<FileViewerFile, "draft">): boolean {
 }
 
 /**
- * Whether the pane already edits as many files as it keeps: another file
- * starts editing only once one is saved, discarded or closed.
+ * Whether `path` must wait to be edited: as many other files as the pane
+ * keeps already have unsaved changes. Only unsaved changes hold a place, so
+ * saving, discarding or closing one frees it; a file with unsaved changes
+ * of its own always stays editable.
  */
 export function fileViewerDraftsFull(
   pane: Pick<FileViewerPane, "files">,
+  path: string,
 ): boolean {
-  return (
-    pane.files.filter((file) => file.draft).length >= FILE_VIEWER_FILE_LIMIT
-  );
+  let others = 0;
+  for (const file of pane.files) {
+    if (!fileViewerDirty(file)) continue;
+    if (file.path === path) return false;
+    others += 1;
+  }
+  return others >= FILE_VIEWER_FILE_LIMIT;
 }
 
 /** @internal */
@@ -527,8 +534,7 @@ export function editViewerFile(
   const pane = state.panes.find((entry) => entry.key === key);
   if (!pane) return state;
   const shown = pane.files.find((file) => file.path === path);
-  if (!shown || shown.rules || (!shown.draft && fileViewerDraftsFull(pane)))
-    return state;
+  if (!shown || shown.rules || fileViewerDraftsFull(pane, path)) return state;
   return updateFile(state, key, path, (file) =>
     file.draft
       ? file.draft.editing
@@ -545,6 +551,8 @@ export function changeViewerDraft(
   path: string,
   text: string,
 ): FileViewerState {
+  const pane = state.panes.find((entry) => entry.key === key);
+  if (pane && fileViewerDraftsFull(pane, path)) return state;
   return updateFile(state, key, path, (file) =>
     !file.draft || file.draft.text === text
       ? file
