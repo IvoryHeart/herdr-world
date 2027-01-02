@@ -39,7 +39,7 @@
     "highlight.js": "11.13.0",
     "lucide-react": "^1.94.0",
     "marked": "^18.4.2",
-    "minimatch": "11.0.20",
+    "minimatch": "11.0.25",
     "pdfjs-dist": "6.5.438",
     "pixi.js": "8.24.0",
     "react": "^19.3.1",
