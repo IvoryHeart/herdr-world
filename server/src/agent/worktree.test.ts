@@ -323,3 +323,72 @@ test("unavailable transcript evidence cannot veto live or own reported worktrees
   expect((await model.get(subject)).state).toBe("unavailable");
   await expect(model.resolve(target(reported))).rejects.toThrow();
 });
+
+test("a plain folder is the agent's folder; it never seeds Git discovery", async () => {
+  const { model, state, subject } = fixture();
+  let listed = 0;
+  state.pane.foreground_cwd = "/scratch/notes";
+  state.metadata.cwd = "";
+  state.metadata.branch = "";
+  state.roots.set("/scratch/notes", {
+    canonicalRoot: "/scratch/notes",
+    gitCommonDir: null,
+    branch: null,
+  });
+  state.lists = new Proxy(state.lists, {
+    get(target, key, receiver) {
+      if (key === "filter") listed++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  // The workspace is a plain folder too: nothing to list.
+  state.roots.delete("/project/main");
+  const observation = await model.get(subject);
+  expect(observation.state).toBe("resolved");
+  expect(observation.candidates).toHaveLength(1);
+  expect(observation.candidates[0]).toMatchObject({
+    canonicalRoot: "/scratch/notes",
+    gitCommonDir: null,
+    branch: null,
+    source: "foreground_cwd",
+  });
+  expect(observation.unavailableEvidence).toBeUndefined();
+  expect(listed).toBe(0);
+  const resolved = await model.resolve(target(observation));
+  expect(resolved.root).toBe("/scratch/notes");
+  expect(resolved.candidate.gitCommonDir).toBeNull();
+  // A folder that turned into a Git checkout is a different candidate.
+  state.roots.set("/scratch/notes", {
+    canonicalRoot: "/scratch/notes",
+    gitCommonDir: "/scratch/notes/.git",
+    branch: "main",
+  });
+  await expect(model.resolve(target(observation))).rejects.toThrow(
+    "moved or changed",
+  );
+});
+
+test("a missing folder is reported plainly, never replaced by a guess", async () => {
+  const { model, state, subject } = fixture();
+  state.pane.foreground_cwd = "/scratch/removed";
+  state.metadata.cwd = "";
+  state.metadata.branch = "";
+  state.roots.delete("/project/main");
+  const observation = await model.get(subject);
+  expect(observation.state).toBe("unavailable");
+  expect(observation.selectedCandidateId).toBeNull();
+  expect(observation.reason).toBe(
+    "The agent's folder was removed or can't be reached.",
+  );
+  expect(observation.unavailableEvidence).toEqual([
+    {
+      path: "/scratch/removed",
+      source: "foreground_cwd",
+      reason: "The folder is missing or can't be reached.",
+    },
+  ]);
+  state.pane.foreground_cwd = "";
+  expect((await model.get(subject)).reason).toBe(
+    "No current agent folder evidence is available.",
+  );
+});
