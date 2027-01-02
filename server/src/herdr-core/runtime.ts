@@ -945,6 +945,7 @@ export function createCoreConnectionRuntime(
       try {
         const result = await current.sendText(fence.occupant.address, text, {
           force: false,
+          wait: false,
           timeoutMs: timeoutMs ?? 15_000,
           cancel: cancel.signal,
           onlyIfIdle,

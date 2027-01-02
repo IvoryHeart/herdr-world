@@ -50,11 +50,11 @@ outbox; runtime observations own original occupancy and native input admission.
 
 - `server/src/world/answer-foreground.test.ts`
 - `server/src/world/answer-dispatch.ts`
-+- `server/src/world/result-delivery.ts`, `server/src/world/result-delivery.test.ts`, `server/src/world/world-cli-results.ts`
-+- `shared/worldResults.ts`, `shared/needsYou.ts`, `web/src/world/worldNeedsYou.ts`
-+- `server/src/storage/world-storage.ts`, `server/src/storage/world-writer.ts`, `server/src/storage/catalog.ts`
-+- `server/src/service/world-commands.ts`, `server/src/world/world-cross-view.test.ts`
-+- `web/src/world/NeedsYouItem.tsx`, `web/src/world/NeedsYouTab.tsx`
+- `server/src/world/result-delivery.ts`, `server/src/world/result-delivery.test.ts`, `server/src/world/world-cli-results.ts`
+- `shared/worldResults.ts`, `shared/needsYou.ts`, `web/src/world/worldNeedsYou.ts`
+- `server/src/storage/world-storage.ts`, `server/src/storage/world-writer.ts`, `server/src/storage/catalog.ts`
+- `server/src/service/world-commands.ts`, `server/src/world/world-cross-view.test.ts`
+- `web/src/world/NeedsYouItem.tsx`, `web/src/world/NeedsYouTab.tsx`
 - `server/src/adapters/agent-input.ts`
 - `server/src/adapters/agent-input.test.ts`
 - `server/src/adapters/herdr-runtime.ts`, `server/src/connections/runtime.ts`

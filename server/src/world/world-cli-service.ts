@@ -25,6 +25,7 @@ import { type CliActor, type LedgerStore } from "./world-ledger";
 import { handleAskPeerRequest, type AskPeers } from "./ask-peers";
 import { createAttentionDispatcher } from "./attention-dispatch";
 import { ownerAlertConnection } from "./owner-alert-connection";
+import { systemClock } from "../service/clock";
 import type {
   StoragePorts,
   WorldLedgerStorage,
@@ -258,7 +259,7 @@ export function createWorldCliService(deps: {
           throw new CliError("unavailable", "World publication is unavailable");
         return snapshots.snapshot({});
       },
-      clock: deps.clock ?? { now, monotonic: () => performance.now() },
+      clock: deps.clock ?? { now, monotonic: systemClock.monotonic },
       scheduler: deps.scheduler,
       incarnation,
       changed: () => publishLedger(ledger().get().revision, true, false),

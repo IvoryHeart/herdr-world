@@ -260,6 +260,20 @@ test("three workers coalesce one fixed wake; receipt consumes only returned owed
     prompts: [resultWakeLine(3)],
   });
   expect(f.prompts[0]).not.toContain("pretend owner");
+  expect(
+    f.world!.fake.calls.filter((call) => call.method === "terminal.send"),
+  ).toEqual([
+    {
+      method: "terminal.send",
+      params: {
+        terminal: f.terminal,
+        text: resultWakeLine(3),
+        force: false,
+        wait: false,
+        if: "idle",
+      },
+    },
+  ]);
   expect((await f.entry(a.id)).state).toBe("delivered");
   const rows = await f.delivery.list(f.receiver, "", true);
   expect(rows.map((row) => row.id)).toEqual([a.id, b.id, c.id]);

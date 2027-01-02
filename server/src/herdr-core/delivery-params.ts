@@ -33,6 +33,7 @@ export function coreSendParams(
   text: string,
   force: boolean,
   onlyIfIdle = false,
+  wait?: boolean,
 ) {
   if (typeof text !== "string" || !text.trim())
     throw new CoreProtocolError("there is nothing to send");
@@ -43,6 +44,7 @@ export function coreSendParams(
     text,
     force: force === true,
     ...(onlyIfIdle ? { if: "idle" as const } : {}),
+    ...(wait === undefined ? {} : { wait }),
   };
 }
 
@@ -98,13 +100,20 @@ export function coreSendRequest(
   options: {
     force: boolean;
     onlyIfIdle?: boolean;
+    wait?: boolean;
     cancel?: AbortSignal;
     timeoutMs?: number;
   },
 ) {
   return [
     "terminal.send",
-    coreSendParams(address, text, options.force, options.onlyIfIdle),
+    coreSendParams(
+      address,
+      text,
+      options.force,
+      options.onlyIfIdle,
+      options.wait,
+    ),
     options.timeoutMs ?? 90000,
     options.cancel,
   ] as const;

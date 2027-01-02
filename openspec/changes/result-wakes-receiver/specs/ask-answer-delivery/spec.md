@@ -30,14 +30,14 @@ World SHALL create a `wake` kind in the existing outbox, identified by receiver 
 Immediately before submission World SHALL check original agent, connection, generation, session and current program through the existing adapters. It SHALL wait while busy or someone is typing, SHALL NOT fall back, and SHALL expose unsupported delivery, lost receivers and uncertain delivery in the published Needs you set with a reason. Support and limitations SHALL follow every supported harness and both runtimes.
 
 #### Scenario: Adapter support and published counts
-+- **WHEN** a result wake is delivered or displayed
-+- **THEN** herdr-core SHALL use native idle/draft admission; Herdr TUI SHALL use Needs you until its adapter can safely preserve typed drafts
-+- **AND** World SHALL derive and publish the Needs you result count with the entries
+- **WHEN** a result wake is delivered or displayed
+- **THEN** herdr-core SHALL use native idle/draft admission; Herdr TUI SHALL use Needs you until its adapter can safely preserve typed drafts
+- **AND** World SHALL derive and publish the Needs you result count with the entries
 
 #### Scenario: Receiver disappears after native delivery
-+- **WHEN** an unread result's wake has a native receipt and its receiver then leaves or becomes unverified
-+- **THEN** World SHALL publish the retained result in Needs you with that receiver reason while preserving the wake's actual delivered receipt
-+- **AND** no new wake is created by that change
+- **WHEN** an unread result's wake has a native receipt and its receiver then leaves or becomes unverified
+- **THEN** World SHALL publish the retained result in Needs you with that receiver reason while preserving the wake's actual delivered receipt
+- **AND** no new wake is created by that change
 
 #### Scenario: Admission and replacement
 - **WHEN** the receiver is busy or input is occupied
