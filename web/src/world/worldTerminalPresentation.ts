@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { SourceFileLink } from "../sourceFileLinks";
 import type {
   InspectorDock,
@@ -342,7 +343,7 @@ export function chatOpeningPane(
   const core = connections.find(
     (connection) =>
       connection.connectionId === conversation.connectionId &&
-      connection.runtime === "herdr-core",
+      !runtimeHas(connection.support ?? connection.runtime, "focusedTopology"),
   );
   const panes = core
     ? core.state === "ready" &&

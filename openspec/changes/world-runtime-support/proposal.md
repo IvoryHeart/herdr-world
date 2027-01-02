@@ -32,9 +32,7 @@ None; runtime admission belongs to federation and the reader seam to adapters.
 
 ## Impact
 
-Design and documentation only: no product code, dependencies, persisted data,
-protocol rollout or runtime execution. Current contracts stay in place until
-implementation; the active deltas describe the target. Capability notes name
+Issue #2044 delivered the design. Issue #2045 adds the opt-in read-only tmux provider and generalises runtime registration, catalogue and ability consumers. Existing saved profile encodings and Herdr/core status semantics stay compatible; tmux opt-in belongs to the existing connections.json. The coordinated seven-state migration remains an active target. Capability notes name
 connections, CLI, Town, Board, Desk, Chat, Needs you and the Herdr app.
 
 Order is Rex, tmux, harness-hosted background sessions, then LangGraph Server;

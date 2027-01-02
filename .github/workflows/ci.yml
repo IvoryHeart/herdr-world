@@ -329,6 +329,13 @@ jobs:
                   bun-version: "1.4.4"
                   no-cache: true
             - run: bun install --frozen-lockfile
+            - name: Ensure the isolated tmux fixture runtime
+              run: |
+                  if ! command -v tmux >/dev/null; then
+                    sudo apt-get update -qq
+                    sudo apt-get install -y tmux
+                  fi
+                  tmux -V
             - name: Plan unit shard
               id: unit-plan
               run: bun scripts/ci-tests.ts unit ${{ matrix.shard }}/4 --plan

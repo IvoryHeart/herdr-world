@@ -51,7 +51,7 @@ export type TownMenuEntry = {
   label: string;
   detail: string;
   /** The runtime icon before the label (TownRuntimeIcon.tsx). */
-  runtime?: { kind: "herdr" | "herdr-core"; tag: string };
+  runtime?: { kind: string; tag: string };
   onChoose(): void;
 };
 

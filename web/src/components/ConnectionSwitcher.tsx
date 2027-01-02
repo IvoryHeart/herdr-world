@@ -31,6 +31,7 @@ import {
   sshConnectionProfilePayload,
 } from "../connectionProfiles";
 import { useCoreConnections } from "../coreConnections";
+import { RuntimeConnectionCards } from "./RuntimeConnections";
 import { coreFixtureEnabled, coreFixtureScenario } from "../coreFixture";
 import { shallowEqual, store, useStoreSelector } from "../store";
 import { browserTransportPresentation } from "./browserTransport";
@@ -690,6 +691,7 @@ export function ConnectionManagerDialog({ onClose }: { onClose: () => void }) {
             }
             onRemove={setRemoveTarget}
           />
+          <RuntimeConnectionCards pending={pending} perform={performAction} />
         </div>
         <RemoveConnectionDialog
           target={removeTarget}

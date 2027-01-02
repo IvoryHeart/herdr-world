@@ -214,7 +214,7 @@ export class WorldApartments {
       /** The host's label and runtime, as Town shows it. */
       host(connectionId: string): {
         label: string;
-        runtime: "herdr" | "herdr-core";
+        runtime: string;
       };
       /**
        * Reads live agents' looks on one host: the avatar chosen for the

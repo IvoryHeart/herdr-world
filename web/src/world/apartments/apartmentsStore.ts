@@ -1,3 +1,4 @@
+import { registeredRuntime } from "../../../../shared/runtimeAbilities";
 import type { BridgeControlMsg, ConnectionStatus } from "../../api";
 import {
   APARTMENT_MOVE_OUTS,
@@ -81,7 +82,7 @@ function residentOf(value: unknown): ApartmentResident | null {
     !terminal ||
     first === null ||
     moved === null ||
-    (value.runtime !== "herdr" && value.runtime !== "herdr-core") ||
+    !registeredRuntime(value.runtime) ||
     !APARTMENT_MOVE_OUTS.includes(value.move_out as ApartmentMoveOut)
   )
     return null;

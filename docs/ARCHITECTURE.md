@@ -5,13 +5,14 @@ This document describes Herdr World's current system contracts. See
 [deployment guide](./DEPLOYMENT.md) for supported configurations;
 [Capability notes](../openspec/specs/world-surfaces/notes.md) covers controls and shortcuts.
 
-## Runtimes: Herdr TUI and herdr-core
+## Registered runtimes
 
-World observes and drives agents through two runtimes side by side: the Herdr
-TUI and herdr-core. Each runtime has its own provider in the service. Both
-providers feed one aggregate read model, and the browser only ever talks to the
-World origin. The dotted "runtime seam" line shows where a third runtime would
-plug in. Nothing behind it is built yet.
+World observes Herdr TUI, herdr-core and opt-in tmux through a list of runtime
+providers. Each owns its connection manager, generation and native protocol.
+`shared/runtimeAbilities.ts` registers descriptive kinds and individual abilities;
+consumers ask for an ability rather than treating every non-core runtime as TUI.
+Every provider feeds the same World snapshot and the browser uses one World origin.
+Herdr/core keep their existing controls. tmux offers Watch and screen Read only.
 
 ```mermaid
 flowchart TB
@@ -37,20 +38,22 @@ flowchart TB
     coreTransport["Existing-only transports<br/>local socket via core.lock: endpoint.ts<br/>Unix SSH stream-local forward: transport.ts<br/>Windows PowerShell named-pipe relay: windows.ts"]
   end
 
-  nextProvider["Next runtime provider<br/>not built, e.g. Rex"]
+  tmuxManager["tmux provider: own manager<br/>service/tmux-provider.ts"]
+  tmuxRead["Existing-only lists and capture<br/>tmux/runtime.ts<br/>read-only, ignore-size control observer"]
   sqlite[("world.sqlite<br/>both runtimes, World's view layout and marks:<br/>Town room spots, Board pins: storage/world-board.ts<br/>Desk marks, watchlist, completion seen: storage/terminal-marks.ts<br/>core only, rooms: storage/core-topology.ts")]
   hostFiles["Host files, Git, worktrees<br/>World's guarded helpers"]
   tui["Herdr TUI<br/>owns and persists its workspaces, tabs, panes<br/>control and client sockets"]
   core["herdr-core<br/>writes core.lock"]
   apps["Official Herdr apps and hc"]
-  rex["Next runtime, e.g. Rex"]
+  tmux["Existing tmux server<br/>sessions are rooms; panes are desks"]
 
   browser <-->|"world.* RPC, snapshot, terminal streams"| rpc
   rpc -->|reads| snapshot
   snapshot --> registry
   registry -->|reads| tuiManager
   registry -->|reads| coreManager
-  registry -.->|"runtime seam"| nextProvider
+  registry -->|reads| tmuxManager
+  rpc -->|"qualified screen reads only"| tmuxManager
   rpc -->|"TUI controls and streams"| tuiManager
   rpc -->|"world.core.* controls, watch, input"| coreManager
 
@@ -72,10 +75,9 @@ flowchart TB
   core -->|"status events, output, size"| coreTransport
   coreTransport -->|"run, kill, labels, send, keys, attach"| core
   apps <-->|"same core: status, input, size"| core
-  nextProvider -.-> rex
-
-  classDef next stroke-dasharray: 6 4
-  class nextProvider,rex next
+  tmuxManager --> tmuxRead
+  tmuxRead -->|"-N, list, capture-pane -p"| tmux
+  tmux -->|"control notifications, OSC state or unknown"| tmuxRead
 ```
 
 Status, output and terminal size flow up from each runtime to the browser.
@@ -166,8 +168,10 @@ defines what counts as a runtime, its eight Watch needs, four support bands and
 individual abilities, reported status, exact conversation ownership and fenced
 controls. Its [public evidence](../openspec/changes/world-runtime-support/runtime-evidence.md)
 fills in Herdr, herdr-core, tmux, Rex and LangGraph Server, including unknowns.
-This is design only: World still has the two providers above. The seam below is
-today's terminal-shaped implementation, not a requirement for every future desk.
+The first implementation adds tmux and keeps undelivered requirements, including
+the coordinated seven-state migration, active. `DeskRuntimeReader` supplies desks
+and occupants independently of optional terminal/room/folder resources; the old
+four-list reader remains a compatibility projection for native terminal providers.
 
 A third runtime joins as its own provider. tmux proceeds first while Rex's
 licence question is open; no Rex code precedes that decision. Harness-hosted
@@ -209,65 +213,43 @@ Needs you. A runtime that persists its own structure keeps it, as the Herdr TUI
 does. A runtime without its own layout gets World-owned rooms in SQLite, as
 core does.
 
-**Debt a third runtime would have to generalise.** These places are Herdr- or
-core-specific today. They are recorded here and not refactored yet. The
-[code audit](../openspec/changes/world-runtime-support/migration-audit.md)
-checks every group below, classifying harmless labels, shared ability/resource
-checks and provider-owned mechanics. It finds 84 source files mentioning the
-literal `"herdr-core"` outside the provider and test support across service,
-browser and shared code; name-free two-provider assumptions add further seams.
-Generalisation lands together with the first new runtime, neither before nor
-after it. Its [conformance plan](../openspec/changes/world-runtime-support/conformance.md)
-names models, real consumers, platform checks and all surface obligations.
+**Runtime registration and compatibility.** The [migration audit](../openspec/changes/world-runtime-support/migration-audit.md)
+records the baseline. The tmux change replaces two-manager observation with a
+provider list, opens kind fields in publication/grouping/browser/CLI, registers
+profile ownership and publishes one `runtime_connections` catalogue. Existing
+`connections` and `core_connections` fields, core detail forms and native RPCs
+remain compatibility projections/provider mechanics; adding tmux adds no
+provider-specific catalogue field or copied Files/Chat API.
 
-- Runtime kind fields accept only the two providers: the registry's
-  `WorldRuntimeStatus` (`world/runtime-registry.ts`) and snapshot/pane fields
-  mark core with `runtime?: "herdr-core"`; shared grouping uses
-  `"herdr" | "herdr-core"`. `isCoreProfile` (`connections/profiles.ts`) tells
-  the two connection kinds apart.
-- `worldRuntimeRegistry(tui, core)` takes exactly two managers.
-- Code branches on `runtime === "herdr-core"` in service and browser
-  modules. Among them are snapshot, bin close, ask delivery, Ranger context,
-  launcher, inspector selection, Town reads, Chat and the connection switcher.
-  Search for `"herdr-core"` under `server/src` and `web/src`.
-- The connection catalogue has a separate `core_connections` field
-  (`rpc/connections.ts`, `rpc/bridge.ts`, `web/src/store/catalogue.ts`), and
-  core has its own Connections page cards (`components/CoreConnections.tsx`).
-- Core controls have their own RPC namespace (`world.core.*` in `rpc/core.ts`,
-  `rpc/core-watch.ts`, `rpc/core-host.ts`) and their own files endpoint
-  (`service/core-files-http.ts`). Chat, History and answers use the shared
-  agent-session handlers (`rpc/core-host.ts`), not `world.core.*`.
-- Most of the agent window is shared. Still runtime-specific under
-  `web/src/world/`: the Terminal tab (`TerminalView.tsx` for the TUI's attach,
-  `CoreTerminalWatch` for core's watch, with `CoreTerminalComposer` wrapping
-  the shared `TerminalComposer`); `CoreWorktrees`, a room dialog that Herdr
-  rooms have no World counterpart for (their worktrees live in the focused
-  app's `WorktreeLifecycleDialog`, tied to the focused connection);
-  `CoreKillConfirm`, a promise around the shared `ConfirmDialog` that adds the
-  list of terminals ending with the kill; and `CorePin`, the peek's pin,
-  because only core shares a pin with Herdr's apps. Town's step lines still skip
-  core conversations (`useTownStepReads.ts`); quest reads already use the shared
-  desk read for both (`agentQuests.ts`).
-- Capabilities are not declared per node. Core nodes are marked view-only
-  (`CORE_VIEW_ONLY_REASON`) and let back in through `coreControl`,
-  `isCoreResourceNode` and `inspectorAdmits` exceptions (`world/worldObject.ts`,
-  `worldInspectorSelection.ts`, `officeAgent.ts`, `NeedsYouItem.tsx`).
-- The page's per-connection method gate is a core-only allowlist (`api.ts`
-  with `shared/coreHostMethods.ts`), and core connections skip the browser's
-  runtime lease (`world/runtimeStore.ts`). Core panes come from the runtime
-  store's snapshot, not the Herdr pane store (`worldTerminalPresentation.ts`).
-- Floating shells have a separate core path (`world/floatShell.ts`,
-  `rpc/float.ts`, `herdr-core/float-shell.ts`), and New room filters hosts by
-  runtime and skips the endpoint check for core
-  (`components/CreateWorkspaceDialog.tsx`).
-- The `herdr-world` CLI picks its runtime itself: the task summary and spawn
-  stamp choose Herdr or core (`herdr/task-summary.ts`, `herdr/spawn-stamp.ts`),
-  the World CLI service takes a separate core dependency
-  (`world/world-cli-*.ts`), and the connections and doctor commands branch on
-  `isCoreProfile` (`cli/connections.ts`, `cli/doctor.ts`).
-- `connections/profile-service.ts` branches on `isCoreProfile` for writability,
-  migration, startup and replacement, rather than asking a per-runtime
-  connection manager.
+Shared host/leaf authority, Inspector resources, Town reads, Board projections,
+launch destinations, shell/move choices, pins, Needs you and bin settlement now
+ask for abilities or consume a published resource. `check:runtime-kinds` rejects
+new name-based runtime branches in consumers. Native profile decoding, transport,
+core shared-app/seat/recipient handling, existing delivery receipt tags and labels
+retain their owning provider's name; these do not grant another provider authority.
+
+**tmux ownership.** Discovery uses existing-only `tmux -N` and saves presence with
+`enabled: false` in the existing connection profile. Enabling is explicit per host
+runtime because shells may be private. A server PID/start/socket tuple qualifies
+native pane IDs; a restart ends the old generation. A pane's foreground process
+group leader and start time qualify the occupant independently of its shell PID.
+The read-only/ignore-size/no-output control observer never claims a terminal size;
+two-second scheduled reads repair events or supply fallback. `capture-pane -p`
+reads bounded text without attaching any viewer and checks the occupant on both
+sides of capture. No typing, lifecycle, naming, moving or resizing is exposed.
+
+State comes from `pane_program_state` where supported, otherwise unknown with a
+reason. It never comes from the screen. Herdr/core retain their current status
+mapping. Exact process-bound conversation evidence can link a nested tmux agent
+to its outer client: same host, exact namespaced ID, unique inner process owner
+and native client PID all have to agree. World publishes that link and the one
+agent count; opening the link selects the inner owner, never an alternate control
+route. Without those facts World does not guess a merge.
+
+The [conformance plan](../openspec/changes/world-runtime-support/conformance.md)
+and verification mappings retain native and CI limits. The isolated Linux native
+check actually exercised tmux 3.4, including another 111×37 viewer and restart.
+Other tmux releases and real SSH transport remain platform evidence to collect.
 
 **Where Rex would map.** Public pages checked 2 January 2027 now document a
 [server control API](https://www.superlogical.com/rex/docs/automate/server-api.md)

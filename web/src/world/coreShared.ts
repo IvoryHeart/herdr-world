@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { Pane } from "../types";
 
 /**
@@ -35,7 +36,7 @@ export function coreSharedOf(
   generation: number,
   pane: Pane,
 ): CoreShared | null {
-  if (pane.runtime !== "herdr-core") return null;
+  if (!runtimeHas(pane.runtime, "sharedLayout")) return null;
   const turn = pane.turn;
   return {
     connectionId,

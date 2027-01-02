@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../../shared/runtimeAbilities";
 /**
  * Town's desk, agent and room moves: dropping or choosing a room or desk, the
  * confirmation before a move closes its room, one move at a time, and the
@@ -356,9 +357,12 @@ export function townMoveActions({
         rooms as OfficeRoom[],
         (each) =>
           canMoveRoom(each.key) &&
-          world.hosts.find(
-            (host) => host.connectionId === each.workspaceRef.connectionId,
-          )?.connection.runtime !== "herdr-core",
+          runtimeHas(
+            world.hosts.find(
+              (host) => host.connectionId === each.workspaceRef.connectionId,
+            )?.connection.runtime,
+            "focusedTopology",
+          ),
       ).catch((cause: unknown) => ({
         status: "refused" as const,
         reason: "failed",

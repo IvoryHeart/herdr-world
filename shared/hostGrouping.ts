@@ -1,3 +1,4 @@
+import { runtimeHas } from "./runtimeAbilities";
 /**
  * How World groups the runtimes it holds (openspec world-one-object, step 2),
  * at two levels. A host is a machine, always (this computer or one SSH
@@ -25,7 +26,7 @@
  */
 
 export type RuntimeGrouping = "machine" | "runtime";
-export type GroupingRuntime = "herdr" | "herdr-core";
+export type GroupingRuntime = string;
 export type PublishedHostReach = {
   connection_id: string;
   generation: number;
@@ -48,6 +49,8 @@ export function parseRuntimeGrouping(value: unknown): RuntimeGrouping | null {
 
 /** The fields of a `connections.list` entry grouping reads. */
 export type GroupingProfile = {
+  runtime?: string;
+  tmux_socket_path?: string;
   id: string;
   label: string;
   type?: string;
@@ -150,9 +153,17 @@ export function groupingHosts(
     ...connections.map((profile) => ({
       id: profile.id,
       label: profile.label,
-      runtime: "herdr" as const,
+      runtime: profile.runtime ?? "herdr",
       machine: hostMachine(profile),
-      endpoint: tuiEndpoint(profile),
+      endpoint: profile.runtime
+        ? JSON.stringify([
+            profile.runtime,
+            profile.type,
+            profile.ssh_destination,
+            profile.tmux_socket_path,
+            profile.id,
+          ])
+        : tuiEndpoint(profile),
       writable: profile.read_only !== true,
       isDefault: profile.is_default === true,
       aliases: [],
@@ -319,7 +330,7 @@ function hostGroups(
       connection_id: host.id,
       runtime: host.runtime,
       label: host.label,
-      ...(host.runtime === "herdr-core" && host.aliases?.[0]
+      ...(runtimeHas(host.runtime, "sharedLayout") && host.aliases?.[0]
         ? { core_id: host.aliases[0] }
         : {}),
     });
@@ -593,7 +604,7 @@ function parseGroup(value: unknown): HostGroup | null {
       const id = text(member?.connection_id);
       return member &&
         id &&
-        (member.runtime === "herdr" || member.runtime === "herdr-core") &&
+        typeof member.runtime === "string" &&
         typeof member.label === "string"
         ? [
             {

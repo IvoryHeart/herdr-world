@@ -1,13 +1,20 @@
-import type { RuntimeReader } from "../adapters/runtime-ports";
+import type { RuntimeObservationReader } from "../adapters/runtime-ports";
 import type {
   ConnectionRuntime,
   ReadyRuntimeLease,
 } from "../connections/manager";
 import type { ConnectionId, ConnectionStatus } from "../connections/types";
 import type { WorldHost } from "../../../shared/hosts";
+import type { RuntimeDescriptor } from "../../../shared/runtimeAbilities";
+import {
+  runtimeDescriptor,
+  registerRuntimeDescriptor,
+  registeredRuntime,
+} from "../../../shared/runtimeAbilities";
 
 export type WorldRuntimeStatus = ConnectionStatus & {
-  runtime?: "herdr-core";
+  runtime?: string;
+  support?: RuntimeDescriptor;
 };
 
 type Manager<Runtime extends ConnectionRuntime> = {
@@ -19,7 +26,7 @@ type Manager<Runtime extends ConnectionRuntime> = {
   ): ReadyRuntimeLease<Runtime> | null;
 };
 
-type Observed = ConnectionRuntime & { operations: RuntimeReader };
+type Observed = ConnectionRuntime & { operations: RuntimeObservationReader };
 
 /**
  * Every observed connection for World's aggregate read model: Herdr's (TUI)
@@ -29,22 +36,71 @@ type Observed = ConnectionRuntime & { operations: RuntimeReader };
  * Only reads go through here: every control still resolves its runtime from
  * its own manager.
  */
+export type WorldRuntimeProvider<Runtime extends Observed = Observed> = {
+  descriptor: RuntimeDescriptor;
+  manager: Manager<Runtime>;
+};
+export function worldRuntimeRegistry<Runtime extends Observed>(
+  providers: readonly WorldRuntimeProvider<Runtime>[],
+  hosts?: () => WorldHost[],
+): ReturnType<typeof buildRegistry<Runtime>>;
+/** Legacy caller compatibility; production registers the provider list. */
 export function worldRuntimeRegistry<
   Tui extends Observed,
   Core extends Observed,
->(tui: Manager<Tui>, core: Manager<Core>, hosts?: () => WorldHost[]) {
-  const owner = (id: ConnectionId) =>
-    tui.has(id) ? tui : core.has(id) ? core : null;
+>(
+  tui: Manager<Tui>,
+  core: Manager<Core>,
+  hosts?: () => WorldHost[],
+): ReturnType<typeof buildRegistry<Tui | Core>>;
+export function worldRuntimeRegistry(
+  providers: readonly WorldRuntimeProvider[] | Manager<Observed>,
+  hostsOrCore?: (() => WorldHost[]) | Manager<Observed>,
+  hosts?: () => WorldHost[],
+) {
+  return Array.isArray(providers)
+    ? buildRegistry(providers, hostsOrCore as (() => WorldHost[]) | undefined)
+    : buildRegistry(
+        [
+          {
+            descriptor: runtimeDescriptor("herdr")!,
+            manager: providers as Manager<Observed>,
+          },
+          {
+            descriptor: runtimeDescriptor("herdr-core")!,
+            manager: hostsOrCore as Manager<Observed>,
+          },
+        ],
+        hosts,
+      );
+}
+function buildRegistry<Runtime extends Observed>(
+  providers: readonly WorldRuntimeProvider<Runtime>[],
+  hosts?: () => WorldHost[],
+) {
+  for (const provider of providers)
+    if (!registeredRuntime(provider.descriptor.kind))
+      registerRuntimeDescriptor(provider.descriptor);
+  const owner = (id: ConnectionId) => {
+    const owners = providers.filter((provider) => provider.manager.has(id));
+    if (owners.length > 1) throw new Error(`ambiguous connection: ${id}`);
+    return owners[0]?.manager ?? null;
+  };
   return {
     ...(hosts ? { hosts } : {}),
     list(): WorldRuntimeStatus[] {
-      return [
-        ...tui.list(),
-        ...core
-          .list()
-          .filter(({ id }) => !tui.has(id))
-          .map((status) => ({ ...status, runtime: "herdr-core" as const })),
-      ];
+      return providers.flatMap(({ descriptor, manager }) =>
+        manager.list().map((status) => {
+          owner(status.id);
+          return {
+            ...status,
+            ...(descriptor.kind === "herdr"
+              ? {}
+              : { runtime: descriptor.kind }),
+            support: descriptor,
+          };
+        }),
+      );
     },
     has: (id: ConnectionId) => owner(id) !== null,
     status(id: ConnectionId): ConnectionStatus {
@@ -52,7 +108,7 @@ export function worldRuntimeRegistry<
       if (!manager) throw new Error(`unknown connection: ${id}`);
       return manager.status(id);
     },
-    readyRuntimeLease(id: ConnectionId): ReadyRuntimeLease<Tui | Core> | null {
+    readyRuntimeLease(id: ConnectionId): ReadyRuntimeLease<Runtime> | null {
       const manager = owner(id);
       if (!manager) throw new Error(`unknown connection: ${id}`);
       return manager.readyRuntimeLease(id);

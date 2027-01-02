@@ -6,12 +6,13 @@
 - [x] 1.2 Fill five runtime evidence matrices and two harness-hosted state examples from linked public docs; mark unknowns and confirm no Rex installation/execution.
 - [x] 1.3 Audit every architecture debt group and name all surface/model/consumer obligations; verify against source and update capability notes and Rex assessment.
 
-## 2. First new runtime (future implementation; outside this PR)
+## 2. First new runtime (issue #2045)
 
-- [ ] 2.1 Select tmux while Rex licence is open; prove existing-only endpoint, instance/restart identity, separate occupant and bounded completeness with provider fixtures before claiming Watch.
-- [ ] 2.2 Generalise the audited registry/reader/control/publication seams in the same change as that provider; add terminal-free synthetic conformance and retain Herdr/core regression consumers.
-- [ ] 2.3 Publish level, narrowed abilities, seven-state mapping, desk/resources and exact-ID source matching once; extend cross-view/CLI cases and capability notes for every surface.
-- [ ] 2.4 Deliver each advertised Read/Talk/Drive ability with its conformance cases and model/consumer mapping from conformance.md; prove refusals, ownership and no uncertain replay.
+- [x] 2.1 Select tmux while Rex licence is open; prove existing-only endpoint, instance/restart identity, separate occupant and bounded completeness with provider fixtures before claiming Watch.
+- [x] 2.2 Generalise the audited registry/reader/control/publication seams in the same change as that provider; add terminal-free synthetic conformance and retain Herdr/core regression consumers.
+- [x] 2.3 Publish tmux level, narrowed abilities, desk/resources and qualified nested exact-ID source matching once; extend cross-view/CLI cases and capability notes.
+- [ ] 2.3a Deliver the coordinated seven-state migration separately; preserve Herdr/core error-to-blocked in #2045 per the owner decision.
+- [x] 2.4 Deliver each advertised Read/Talk/Drive ability with its conformance cases and model/consumer mapping from conformance.md; prove refusals, ownership and no uncertain replay.
 - [ ] 2.5 Pass focused local checks, full implementation PR CI including verification and independent review; document native/platform evidence and unresolved abilities explicitly.
 
 ## 3. Later candidates (gated; outside this PR)

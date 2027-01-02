@@ -107,7 +107,7 @@ export type ApartmentResident = {
   /** The host: its connection's ID and label, and the runtime. */
   connection_id: string;
   connection_label: string;
-  runtime: "herdr" | "herdr-core";
+  runtime: string;
   /**
    * The terminal it ran in (historical, never a target); `session:<id>` for
    * a resident found in its harness's history.

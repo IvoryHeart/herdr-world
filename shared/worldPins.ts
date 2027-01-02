@@ -1,3 +1,4 @@
+import { runtimeHas } from "./runtimeAbilities";
 /**
  * One pin per tab and per room (openspec world-one-object, tasks 6.1 and
  * 6.2). World derives it once per publication and publishes it as `pins` in
@@ -25,7 +26,7 @@ type Row = Record<string, unknown>;
 /** A connection as `world.snapshot` publishes it, as far as this reads it. */
 export type PinsConnection = {
   connection_id: string;
-  runtime?: "herdr-core";
+  runtime?: string;
   snapshot: { workspaces: Row[]; tabs: Row[]; panes: Row[] } | null;
 };
 
@@ -88,10 +89,9 @@ export function publishedPins(
       if (!tabId) continue;
       const key = tabCardKey(id, tabId, workspaceIds);
       const pin = savedPin(key, id);
-      const pinned =
-        connection.runtime === "herdr-core"
-          ? coreTabPinned(snapshot.panes, tabId)
-          : Boolean(pin);
+      const pinned = runtimeHas(connection.runtime, "sharedLayout")
+        ? coreTabPinned(snapshot.panes, tabId)
+        : Boolean(pin);
       if (pinned)
         tabs[key] = {
           rank: typeof pin?.rank === "number" ? pin.rank : null,

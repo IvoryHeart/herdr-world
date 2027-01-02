@@ -2,6 +2,7 @@ import { isLocalCoreAddress } from "./coreAddress";
 import { agentActivityAt, agentListRecord, agentTitle } from "./agentMetadata";
 import type { WorldAgentStatus } from "./agentStatus";
 import { withoutTitleSpinner } from "./titleActivity";
+import { runtimeDescriptor, runtimeHas } from "./runtimeAbilities";
 import { sha256 } from "./worldDigest";
 import { boundedCodePointPrefix, boundedOptionalText } from "./worldNames";
 
@@ -34,6 +35,10 @@ export type WorldLeafFacts = {
   state_labels?: Partial<Record<WorldAgentStatus, string>>;
   /** A herdr-core terminal's address, which World's Inspector watches. */
   watch_address?: string;
+  screen?: { pane: string; occupant: string };
+  state_reason?: string;
+  linked_desk?: { connection_id: string; terminal_id: string };
+  action_refusal?: string;
 };
 
 export type WorldActionCapabilities = {
@@ -270,8 +275,37 @@ export function leafFacts(
     typeof pane.pane_id === "string" && isLocalCoreAddress(pane.pane_id)
       ? pane.pane_id
       : undefined;
+  const resource = pane.screen_resource as
+    | { pane?: unknown; occupant?: unknown }
+    | undefined;
+  const screen =
+    resource &&
+    typeof resource.pane === "string" &&
+    typeof resource.occupant === "string"
+      ? { pane: resource.pane, occupant: resource.occupant }
+      : undefined;
+  const state_reason =
+    typeof pane.state_reason === "string" ? pane.state_reason : undefined;
+  const link = pane.linked_desk as WorldLeafFacts["linked_desk"];
+  const linked_desk =
+    link &&
+    typeof link.connection_id === "string" &&
+    typeof link.terminal_id === "string"
+      ? link
+      : undefined;
+  const action_refusal = linked_desk
+    ? "Watching only; open the linked agent desk"
+    : undefined;
   if (typeof pane.agent !== "string" || !pane.agent.trim())
-    return defined({ kind: "terminal", title: name, watch_address });
+    return defined({
+      kind: "terminal",
+      title: name,
+      watch_address,
+      screen,
+      state_reason,
+      linked_desk,
+      action_refusal,
+    });
   const metadata = agentListRecord(agents as Row[], pane as never);
   const agent_label = agentLabelOf(pane, metadata);
   const session = admittedSession(pane, metadata);
@@ -299,6 +333,8 @@ export function leafFacts(
     last_activity_at: activity ?? undefined,
     state_labels: stateLabels(pane.state_labels ?? metadata?.state_labels),
     watch_address,
+    screen,
+    state_reason,
   });
 }
 
@@ -348,12 +384,13 @@ function allowed(
 
 /** The lifecycle fields of a connection World publishes. */
 export type HostLifecycle = {
+  support?: import("./runtimeAbilities").RuntimeDescriptor;
   state: string;
   actionable: boolean;
   stale: boolean;
   generation: number;
   snapshot_generation: number | null;
-  runtime?: "herdr-core";
+  runtime?: string;
   retry_at?: number;
   error?: { message: string };
   /** Why World's last read of a connected host failed (#1919). */
@@ -376,7 +413,8 @@ export function hostAuthority(host: HostLifecycle): WorldHostAuthority {
       : "offline-stale";
   // herdr-core: World starts, places and ends terminals there (coreControl),
   // while Chat uses its own core send route, without TUI authority.
-  const viewOnly = ready && host.runtime === "herdr-core";
+  const viewOnly =
+    ready && !runtimeHas(host.support ?? host.runtime, "focusedTopology");
   if (!ready) {
     // One published connection state for every view (#1869): when World
     // tries again, why it is down, and that Reconnect can try it now.
@@ -398,12 +436,22 @@ export function hostAuthority(host: HostLifecycle): WorldHostAuthority {
   const actions: Partial<Record<WorldObjectKind, WorldAction[]>> = {};
   for (const kind of WORLD_OBJECT_KINDS) {
     const capabilities = allowed(kind, ready, viewOnly);
+    if (!runtimeHas(host.support ?? host.runtime, "hostFiles")) {
+      capabilities.files = false;
+      capabilities.changes = false;
+    }
     const list = WORLD_ACTIONS.filter((action) => capabilities[action]);
     if (list.length) actions[kind] = list;
   }
   return {
     state,
-    ...(viewOnly ? { view_only: CORE_VIEW_ONLY_REASON } : {}),
+    ...(viewOnly
+      ? {
+          view_only:
+            runtimeDescriptor(host.support ?? host.runtime)?.watchingOnly ??
+            CORE_VIEW_ONLY_REASON,
+        }
+      : {}),
     actions,
   };
 }

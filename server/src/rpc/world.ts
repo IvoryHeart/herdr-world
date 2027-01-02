@@ -82,6 +82,39 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
     worldCli,
   } = rpc.services;
   if (method === "world.agent.move") return handleAgentMoveRpc(rpc);
+  if (method === "world.runtime.screen") {
+    try {
+      if (
+        !params ||
+        typeof params.connection_id !== "string" ||
+        !Number.isSafeInteger(params.generation) ||
+        typeof params.pane !== "string" ||
+        typeof params.occupant !== "string" ||
+        params.pane.length > 512 ||
+        params.occupant.length > 1024
+      )
+        throw new Error("Invalid screen target");
+      if (!rpc.services.runtimeScreen)
+        throw new Error("Screen reads are unavailable");
+      sendReply(
+        {
+          id,
+          result: await rpc.services.runtimeScreen(
+            params as {
+              connection_id: string;
+              generation: number;
+              pane: string;
+              occupant: string;
+            },
+          ),
+        },
+        method,
+      );
+    } catch (error) {
+      sendError("world-runtime-screen", error);
+    }
+    return;
+  }
   if (method.startsWith("world.focus.")) {
     try {
       const focus = rpc.services.focus;

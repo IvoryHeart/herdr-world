@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { validateSshDestination } from "../terminal/ssh-command";
 import type { ConnectionProfile } from "./profiles";
-import { isCoreProfile } from "./profiles";
 import { validateConnectionId } from "./protocol";
 
 export type {
@@ -25,7 +24,7 @@ export function hostId(target: HostTarget): string {
 }
 
 export function runtimeKind(profile: ConnectionProfile): string {
-  return isCoreProfile(profile) ? "herdr-core" : "herdr";
+  return "runtime" in profile ? profile.runtime : "herdr";
 }
 
 /** The name a host has until the user names it. */

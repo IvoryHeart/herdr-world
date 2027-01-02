@@ -22,7 +22,7 @@ export type WorldHost = {
   id: string;
   label: string;
   /** Herdr's TUI (`herdr`) or herdr-core (`herdr-core`). */
-  runtime: "herdr" | "herdr-core";
+  runtime: string;
   state: ConnectionLifecycleState;
   generation: number;
 };
@@ -30,11 +30,13 @@ export type WorldHost = {
 type HostSources = {
   connections: readonly ConnectionSummary[];
   coreConnections?: readonly CoreConnectionProfileSummary[];
+  runtimeConnections?: readonly import("./runtimeConnections").RuntimeConnectionSummary[];
 };
 
 let cached: {
   connections: HostSources["connections"];
   coreConnections: HostSources["coreConnections"];
+  runtimeConnections: HostSources["runtimeConnections"];
   hosts: WorldHost[];
 } | null = null;
 
@@ -47,9 +49,28 @@ export function worldHosts(sources: HostSources): WorldHost[] {
   if (
     cached &&
     cached.connections === sources.connections &&
-    cached.coreConnections === sources.coreConnections
+    cached.coreConnections === sources.coreConnections &&
+    cached.runtimeConnections === sources.runtimeConnections
   )
     return cached.hosts;
+  if (sources.runtimeConnections) {
+    const hosts = sources.runtimeConnections.map(
+      ({ id, label, runtime, state, generation }) => ({
+        id,
+        label,
+        runtime,
+        state,
+        generation,
+      }),
+    );
+    cached = {
+      connections: sources.connections,
+      coreConnections: sources.coreConnections,
+      runtimeConnections: sources.runtimeConnections,
+      hosts,
+    };
+    return hosts;
+  }
   const tuiIds = new Set(sources.connections.map(({ id }) => id));
   const hosts: WorldHost[] = [
     ...sources.connections.map((connection) => ({
@@ -72,6 +93,7 @@ export function worldHosts(sources: HostSources): WorldHost[] {
   cached = {
     connections: sources.connections,
     coreConnections: sources.coreConnections,
+    runtimeConnections: sources.runtimeConnections,
     hosts,
   };
   return hosts;

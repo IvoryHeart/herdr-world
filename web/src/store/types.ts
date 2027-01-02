@@ -69,6 +69,7 @@ export interface State extends ServerSessionState {
    * World's lists and choices (`worldHosts`), never Herdr (TUI) connections.
    */
   coreConnections?: CoreConnectionProfileSummary[];
+  runtimeConnections?: import("../runtimeConnections").RuntimeConnectionSummary[];
   /** A validated catalogue has been admitted on the current transport. */
   catalogueReady: boolean;
   defaultConnectionId: string;

@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { viewOnlyMessage } from "./viewOnly";
 import { coreSharedOf } from "./coreShared";
 import { isCoreResourceNode } from "./worldObject";
@@ -51,7 +52,8 @@ export function projectAgent(
           : "bar",
     stale: leaf.stale,
     canOpenInSpaces: leaf.capabilities.openSpaces,
-    ...(leaf.pane.runtime === "herdr-core" && isCoreResourceNode(leaf)
+    ...(runtimeHas(leaf.support ?? leaf.runtime, "conversation") &&
+    isCoreResourceNode(leaf)
       ? { coreChat: true }
       : {}),
     ...(leaf.viewOnly
@@ -59,7 +61,7 @@ export function projectAgent(
           viewOnly: {
             reason: leaf.viewOnly,
             message: viewOnlyMessage(leaf),
-            watch: Boolean(leaf.watch),
+            watch: Boolean(leaf.watch || leaf.screen),
           },
         }
       : {}),

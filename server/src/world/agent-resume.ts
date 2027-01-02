@@ -17,7 +17,7 @@ export async function bindResumedAgent(
   agents: AgentsPort | undefined,
   resident: Pick<ApartmentResident, "harness" | "session_id"> | undefined,
   launch: {
-    adapter: "herdr" | "herdr-core";
+    adapter: string;
     connection_id: string;
     terminal_id: string;
     launched_at: number;

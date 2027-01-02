@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../../shared/runtimeAbilities";
 import { clock } from "../../clock";
 /**
  * Reads the steps Town's thought bubbles show, for the agents Town wants
@@ -93,7 +94,8 @@ export class TownStepReads {
         continue;
       }
       // A herdr-core agent has no Herdr conversation to read a step from.
-      if (leaf.pane.runtime === "herdr-core") continue;
+      if (!runtimeHas(leaf.support ?? leaf.runtime, "focusedTopology"))
+        continue;
       const client = (this.options.clientFor ?? leafClient)(leaf);
       if (!client) continue;
       const watch = this.options.watch ?? watchConversation;

@@ -1,3 +1,5 @@
+import { parseConnectionSummary } from "../api";
+import { changedRuntimeConnections } from "../runtimeConnections";
 import { bridge } from "../api";
 import {
   state,
@@ -110,6 +112,7 @@ export function installCatalogueRefresh(): void {
  * on every look and belongs to the Connections page), or undefined when they
  * are unchanged, so host lists keep their reference and do not re-render.
  */
+/** @internal Legacy catalogue decoder retained for compatibility regression tests. */
 export function changedCoreHosts(
   previous: State["coreConnections"],
   catalogue: unknown,
@@ -124,4 +127,51 @@ export function changedCoreHosts(
     return profile as NonNullable<State["coreConnections"]>[number];
   });
   return previous && jsonDeepEqual(previous, next) ? undefined : next;
+}
+
+/** The one catalogue admission updates hosts of every registered kind together. */
+export function changedHostCatalogue(
+  previous: State,
+  reply: unknown,
+): { state: State; changed: boolean } {
+  const coreConnections = changedCoreHosts(previous.coreConnections, reply);
+  const runtimeConnections = changedRuntimeConnections(
+    previous.runtimeConnections,
+    reply,
+  );
+  if (!coreConnections && !runtimeConnections)
+    return { state: previous, changed: false };
+  return {
+    state: {
+      ...previous,
+      ...(coreConnections ? { coreConnections } : {}),
+      ...(runtimeConnections ? { runtimeConnections } : {}),
+    },
+    changed: true,
+  };
+}
+
+/** A catalogue is admitted as a whole, with no malformed or duplicate owner IDs. */
+export function validatedConnectionCatalogue(
+  result: unknown,
+): { default_connection_id?: unknown; connections: unknown[] } | null {
+  if (!result || typeof result !== "object") return null;
+  const catalogue = result as {
+    default_connection_id?: unknown;
+    connections?: unknown;
+  };
+  if (
+    !Array.isArray(catalogue.connections) ||
+    catalogue.connections.some(
+      (value) => parseConnectionSummary(value) === null,
+    ) ||
+    new Set(
+      catalogue.connections.map((value) => parseConnectionSummary(value)!.id),
+    ).size !== catalogue.connections.length
+  )
+    return null;
+  return catalogue as {
+    default_connection_id?: unknown;
+    connections: unknown[];
+  };
 }

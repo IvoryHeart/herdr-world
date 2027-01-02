@@ -10,7 +10,7 @@ also accepted for rediscovery. `connections remove <host-id>` removes that host'
 runtime profiles and transports, without stopping the external runtime programs.
 Choose another default runtime first when removing the host that owns the default.
 
-Every found runtime connects. Saved endpoints are tried through their original
+Every found runtime that permits automatic observation connects; tmux waits for explicit opt-in. Saved endpoints are tried through their original
 runtime transports; a live qualified runtime remains found even when its
 executable is off PATH or outside the standard installation directories. An installed but stopped runtime reports its own
 connection error; it does not hide a reachable sibling. A successfully empty host
@@ -38,15 +38,14 @@ other hosts or whole-service startup.
 Per-connection Connect attempts its exact endpoint, including after an earlier
 absence report, and returns its failure. It and successful automatic reconnects
 repeat host discovery without reviving explicitly disconnected siblings or
-resetting their retry policy. Newly discovered runtimes connect. Temporary
+resetting their retry policy. Newly discovered runtimes connect, except tmux, which stays off until enabled. Temporary
 absence suspends retry while retaining connection intent for rediscovery;
 explicit Disconnect cancels that intent. Explicit host Connect / discover
-reconnects every found runtime and therefore overrides per-runtime disconnects.
+reconnects every enabled runtime and therefore overrides per-runtime disconnects; it never enables tmux.
 
 ## API for host screens
 
-`connections.list` adds `hosts` alongside the unchanged `connections` (TUI) and
-`core_connections` arrays and `default_connection_id`. Runtime connection IDs
+`connections.list` publishes `runtime_connections` for every registered runtime, with its support descriptor and individual abilities, plus `hosts`. The unchanged `connections` (TUI), `core_connections` and `default_connection_id` remain compatibility fields. Runtime connection IDs
 remain the only identities accepted by runtime operations.
 
 Bridge-global RPCs:
@@ -133,9 +132,8 @@ original ID and a fresh generation rather than creating a replacement identity.
 Keep a copy of the private catalogue before downgrading: older binaries cannot
 read version 3. Restore the matching older catalogue with World stopped.
 
-The small `RUNTIME_PROVIDERS` registry owns labels, local presence, fixed POSIX and
-PowerShell probes, and default profiles. Registering another provider extends both
-discovery and installation-choice metadata; the provider must use an integrated
+The `DISCOVERY_PROVIDERS` list owns labels, local presence, fixed POSIX and
+PowerShell probes, and default profiles. `RUNTIME_PROVIDERS` retains the installable providers for compatibility; tmux is discovery-only. Registering another provider extends discovery; the provider must use an integrated
 runtime transport. Discovery checks all providers and admits successful siblings
 even if one probe fails. Each runtime's existing manager still owns protocol and
 endpoint verification, generations, reconnection, subscriptions and cached rooms.
@@ -146,3 +144,35 @@ existing strict noninteractive SSH policy, have a 12-second deadline per provide
 and never invoke `hc`, a runtime start, installation or an arbitrary remote command.
 Local version reads use direct argv with a five-second deadline. Real OpenSSH,
 Windows ACL and transport behavior retain their existing platform-test limits.
+
+
+## tmux: switch on, watch and read
+
+Start tmux yourself. In **Hosts → Manage connections**, a running default tmux
+server appears as **tmux found**, switched off. Choose **Switch on tmux** on this
+computer or a saved Unix SSH host. Its sessions become rooms, its panes desks,
+and registry-recognised agent programs appear in Town, Board and Desk. Plain
+shells remain terminals. Open a desk to read its screen; it says **Watching only**.
+Typing, resize, moving, renaming, launch/stop, Chat and Files are absent. Another
+attached terminal keeps its size. **Switch off** or **Disconnect** releases only
+World's observers. Host reconnect cannot override the tmux opt-in.
+
+The saved tmux profile uses `runtime: "tmux"`, `tmux_socket_path` (empty for the
+default socket), `enabled` and `auto_connect` in the existing `connections.json`.
+No new table, data file or browser key is added, no existing Herdr/core profile
+needs a migration, and existing IDs/defaults remain intact. A stopped server is
+not discovered or started. Windows SSH hosts do not advertise native tmux.
+
+`connections.runtime_enabled` accepts `{id, enabled}`. `world.runtime.screen`
+requires `{connection_id, generation, pane, occupant}` from the published screen
+resource. Both stale generations and changed foregrounds refuse. Failure keeps
+last-known desks stale; it does not report them done or away. State is unknown
+when tmux does not expose a current OSC 7501 report. tmux 3.4 was exercised on
+Linux; newer native OSC support and real SSH were not part of that native check.
+
+For the preview, open `?runtimeFixture=tmux` (the parameter disappears), then
+**Hosts → Manage connections → Add sample tmux → Switch on tmux**. Two sample
+agents appear in **Sample agents** in all three views; open either to read its
+synthetic screen. **Restart sample tmux** ends the old desks, then Reconnect shows
+new ones. Use **Remove** on the sample connection afterward. This testing switch
+never starts a process or accesses a real tmux socket.

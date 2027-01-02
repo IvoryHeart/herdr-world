@@ -144,7 +144,7 @@ export interface Pane {
    */
   label?: string;
   /** Present only on herdr-core terminals (watched and typed into through world.core.*). */
-  runtime?: "herdr-core";
+  runtime?: string;
   /** Opaque binding to the addressed core program and foreground. */
   core_recipient?: string;
   /** herdr-core: why a blocked program waits (permission, question, auth). */

@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { State } from "../store/types";
 import { connectionSnapshot } from "../store/sessions";
 import type { WorldObject } from "./worldObject";
@@ -24,7 +25,10 @@ export function coreInspectorConversation(
   const coreHost = world.hosts.find(
     (host) =>
       host.connectionId === conversation.connectionId &&
-      host.connection.runtime === "herdr-core",
+      !runtimeHas(
+        host.connection.support ?? host.connection.runtime,
+        "focusedTopology",
+      ),
   );
   if (coreHost) {
     if (

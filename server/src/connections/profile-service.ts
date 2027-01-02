@@ -1,4 +1,14 @@
 import {
+  coreCatalogue,
+  tuiCatalogue,
+  runtimeCatalogue,
+  optedInProfile,
+  testCoreProfile,
+  profileProvider,
+  profileRetryable,
+  type ProfileRuntimeProvider,
+} from "./profile-providers";
+import {
   createRetryState,
   networkRetry,
   type RetryState,
@@ -8,11 +18,7 @@ import {
   isSshAuthenticationFailure,
 } from "../utils/auth-retry";
 import { persistHostCatalogue } from "./host-persistence";
-import {
-  ConnectionProbeError,
-  retryableLocalSocketError,
-  testConnectionProfile,
-} from "./profile-probe";
+import { testConnectionProfile } from "./profile-probe";
 export {
   ConnectionProbeError,
   testConnectionSockets,
@@ -23,7 +29,6 @@ import {
   connectionIdentityForProfile,
   localMigrationSeed,
 } from "./profile-creation";
-import { SshTunnelError } from "../terminal/ssh-tunnel";
 import { systemClock, systemScheduler, type Scheduler } from "../service/ports";
 import type {
   CoreConnectionListItem,
@@ -37,8 +42,8 @@ import {
 } from "./manager";
 import {
   type ConnectionProfile,
-  type CoreConnectionProfile,
   isCoreProfile,
+  isTmuxProfile,
   type TuiConnectionProfile,
   ConnectionProfileStore,
   CONNECTION_PROFILE_FILE_VERSION,
@@ -125,6 +130,11 @@ export type ConnectionProfileListItem = ReturnType<
 
 type RetryTimer = ReturnType<Scheduler["schedule"]>;
 
+export type RuntimeConnectionListItem = ReturnType<
+  ConnectionManager["status"]
+> &
+  ConnectionProfile & { read_only: boolean; observation?: unknown };
+
 export type ConnectionRetryOptions = {
   baseDelayMs?: number;
   maxDelayMs?: number;
@@ -167,6 +177,7 @@ export class ConnectionProfileService<
       bootstrap: ConnectionProfileBootstrap;
       createRuntime: ConnectionProfileRuntimeFactory<Runtime>;
       core?: CoreConnectionSupport<CoreRuntime>;
+      providers?: readonly ProfileRuntimeProvider[];
       testProfile?: typeof testConnectionProfile;
       retry?: ConnectionRetryOptions;
       changed?(): void;
@@ -236,16 +247,7 @@ export class ConnectionProfileService<
   }
 
   list(): ConnectionProfileListItem[] {
-    return this.args.manager.list().map((status) => {
-      const entry = this.requireProfile(status.id);
-      return {
-        ...status,
-        ...(publicConnectionProfile(
-          entry.profile,
-          entry.readOnly,
-        ) as TuiConnectionProfile & { read_only: boolean }),
-      };
-    });
+    return tuiCatalogue(this.args.manager, (id) => this.requireProfile(id));
   }
 
   /** Configured profiles by connection ID, for runtime keys (#1152). */
@@ -255,69 +257,47 @@ export class ConnectionProfileService<
 
   /** herdr-core connections with their observation, for the Connections page. */
   coreList(): CoreConnectionListItem[] {
-    const core = this.args.core;
-    if (!core) return [];
-    return core.manager.list().map((status) => {
-      const entry = this.requireProfile(status.id);
-      return {
-        ...status,
-        ...(publicConnectionProfile(
-          entry.profile,
-          entry.readOnly,
-        ) as CoreConnectionProfile & { read_only: boolean }),
-        observation: core.observation?.(status.id) ?? null,
-      };
-    });
+    return coreCatalogue(this.args.core, (id) => this.requireProfile(id));
   }
 
-  private core(): CoreConnectionSupport<CoreRuntime> {
-    if (!this.args.core)
-      throw new Error("herdr-core connections are not available");
-    return this.args.core;
+  /** One catalogue for every registered runtime; old lists remain wire compatibility. */
+  runtimeList(): RuntimeConnectionListItem[] {
+    return runtimeCatalogue(this.profiles.keys(), (id) => this.item(id));
+  }
+
+  private provider(profile: ManagedConnectionProfile): ProfileRuntimeProvider {
+    return profileProvider(profile, this.args);
   }
 
   private managerOf(connectionId: string): RoutedManager {
     const entry = this.profiles.get(connectionId);
-    return entry && isCoreProfile(entry.profile)
-      ? this.core().manager
-      : this.args.manager;
+    if (!entry) throw new Error(`unknown connection: ${connectionId}`);
+    return this.provider(entry.profile).manager;
   }
 
   private hasRuntime(connectionId: string): boolean {
-    return (
-      this.managerOf(connectionId).has(connectionId) ||
-      (this.args.core?.manager.has(connectionId) ?? false)
-    );
+    return [
+      this.args.manager,
+      ...(this.args.core ? [this.args.core.manager] : []),
+      ...(this.args.providers ?? []).map((provider) => provider.manager),
+    ].some((manager) => manager.has(connectionId));
   }
 
   private registerRuntime(profile: ManagedConnectionProfile): void {
     const identity = connectionIdentityForProfile(profile);
-    if (isCoreProfile(profile)) {
-      const core = this.core();
-      core.manager.register({
-        identity,
-        createRuntime: core.createRuntime(profile),
-      });
-    } else {
-      this.args.manager.register({
-        identity,
-        createRuntime: this.args.createRuntime(profile as TuiManagedProfile),
-      });
-    }
+    const provider = this.provider(profile);
+    provider.manager.register({
+      identity,
+      createRuntime: provider.createRuntime(profile),
+    });
   }
 
   private replaceRuntime(profile: ConnectionProfile): Promise<void> {
     const identity = connectionIdentityForProfile(profile);
-    if (isCoreProfile(profile)) {
-      const core = this.core();
-      return core.manager.replace({
-        identity,
-        createRuntime: core.createRuntime(profile),
-      });
-    }
-    return this.args.manager.replace({
+    const provider = this.provider(profile);
+    return provider.manager.replace({
       identity,
-      createRuntime: this.args.createRuntime(profile),
+      createRuntime: provider.createRuntime(profile),
     });
   }
 
@@ -328,15 +308,7 @@ export class ConnectionProfileService<
       !this.supervisionStopped &&
         entry &&
         state?.enabled &&
-        ((entry.profile.type === "ssh" && isSshAuthenticationFailure(error)) ||
-          (entry.profile.type === "ssh" &&
-            error instanceof SshTunnelError &&
-            error.retryable) ||
-          (error instanceof ConnectionProbeError && error.retryable) ||
-          (isCoreProfile(entry.profile)
-            ? (error as { retryable?: unknown } | null)?.retryable === true
-            : entry.profile.type === "local" &&
-              retryableLocalSocketError(error))),
+        profileRetryable(entry.profile, error),
     );
   }
 
@@ -370,7 +342,7 @@ export class ConnectionProfileService<
   create(
     value: unknown,
     options: { makeDefault?: boolean; keepLocalDefault?: boolean } = {},
-  ): Promise<ConnectionProfileListItem | CoreConnectionListItem> {
+  ): Promise<RuntimeConnectionListItem> {
     return this.mutate(async () => {
       this.requireWritableRegistryState();
       if (options.makeDefault && this.args.bootstrap.explicitStartupOverride)
@@ -451,7 +423,7 @@ export class ConnectionProfileService<
       this.registry = nextRegistry;
       if (migration || options.makeDefault)
         this.args.manager.setDefault(defaultId, {
-          external: isCoreProfile(profile) && defaultId === profile.id,
+          external: !this.args.manager.has(defaultId),
         });
       if (migration) {
         this.disableRetry(STARTUP_DEFAULT_CONNECTION_ID);
@@ -474,107 +446,130 @@ export class ConnectionProfileService<
   update(
     connectionId: unknown,
     value: unknown,
-  ): Promise<ConnectionProfileListItem | CoreConnectionListItem> {
+  ): Promise<RuntimeConnectionListItem> {
+    return this.mutate(() => this.updateInQueue(connectionId, value));
+  }
+
+  enableRuntime(
+    id: unknown,
+    enabled: unknown,
+  ): Promise<RuntimeConnectionListItem> {
     return this.mutate(async () => {
-      this.requireWritableRegistryState();
-      if (typeof connectionId !== "string")
-        throw new Error("connection id is required");
-      const current = this.requireWritableProfile(connectionId);
-      const replacement = validateConnectionProfile(value);
-      if (replacement.id !== connectionId) {
-        throw new Error("connection profile id cannot be changed");
+      if (typeof id !== "string")
+        throw new ProfileInputError("Runtime and enabled flag required");
+      const profile = this.requireWritableProfile(id);
+      return this.updateInQueue(
+        id,
+        optedInProfile(profile, this.provider(profile), enabled),
+      );
+    });
+  }
+
+  private async updateInQueue(
+    connectionId: unknown,
+    value: unknown,
+  ): Promise<RuntimeConnectionListItem> {
+    this.requireWritableRegistryState();
+    if (typeof connectionId !== "string")
+      throw new Error("connection id is required");
+    const current = this.requireWritableProfile(connectionId);
+    const replacement = validateConnectionProfile(value);
+    if (replacement.id !== connectionId) {
+      throw new Error("connection profile id cannot be changed");
+    }
+    if (
+      ("runtime" in replacement ? replacement.runtime : "herdr") !==
+      ("runtime" in current ? current.runtime : "herdr")
+    )
+      throw new Error(
+        "a connection's runtime cannot be changed; add another connection",
+      );
+    const registry = this.requireRegistry();
+    const previousState =
+      this.managerOf(connectionId).status(connectionId).state;
+    const wasReady = previousState === "ready";
+    const shouldRemainConnected =
+      wasReady ||
+      previousState === "connecting" ||
+      previousState === "reconnecting" ||
+      this.retryStates.get(connectionId)?.enabled === true;
+    if (wasReady && !isTmuxProfile(replacement)) await this.test(replacement);
+    const nextRegistry: PersistedConnectionRegistry = {
+      ...registry,
+      version: CONNECTION_PROFILE_FILE_VERSION,
+      profiles: registry.profiles.map((profile) =>
+        profile.id === connectionId ? replacement : profile,
+      ),
+      ...(registry.hosts
+        ? { hosts: forgetHostRuntime(registry.hosts, connectionId) }
+        : {}),
+    };
+    await this.args.store.save(nextRegistry);
+    this.disableRetry(connectionId);
+    try {
+      await this.replaceRuntime(replacement);
+      this.profiles.set(connectionId, {
+        profile: replacement,
+        readOnly: false,
+      });
+      this.registry = nextRegistry;
+      if (
+        shouldRemainConnected ||
+        replacement.auto_connect ||
+        this.args.manager.defaultId() === connectionId
+      ) {
+        await this.startManaged(connectionId, true);
       }
-      if (isCoreProfile(replacement) !== isCoreProfile(current))
-        throw new Error(
-          "a connection's runtime cannot be changed; add another connection",
-        );
-      const registry = this.requireRegistry();
-      const previousState =
-        this.managerOf(connectionId).status(connectionId).state;
-      const wasReady = previousState === "ready";
-      const shouldRemainConnected =
-        wasReady ||
-        previousState === "connecting" ||
-        previousState === "reconnecting" ||
-        this.retryStates.get(connectionId)?.enabled === true;
-      if (wasReady) await this.test(replacement);
-      const nextRegistry: PersistedConnectionRegistry = {
-        ...registry,
-        version: CONNECTION_PROFILE_FILE_VERSION,
-        profiles: registry.profiles.map((profile) =>
-          profile.id === connectionId ? replacement : profile,
-        ),
-        ...(registry.hosts
-          ? { hosts: forgetHostRuntime(registry.hosts, connectionId) }
-          : {}),
-      };
-      await this.args.store.save(nextRegistry);
+    } catch (error) {
       this.disableRetry(connectionId);
+      const rollbackFailures: unknown[] = [];
+      let persistenceRolledBack = true;
       try {
-        await this.replaceRuntime(replacement);
+        await this.args.store.save(registry);
+      } catch (rollbackError) {
+        persistenceRolledBack = false;
+        rollbackFailures.push(rollbackError);
+        this.disableMutationsAfterRollbackFailure();
+      }
+      if (persistenceRolledBack) {
+        this.profiles.set(connectionId, {
+          profile: current,
+          readOnly: false,
+        });
+        this.registry = registry;
+        try {
+          await this.replaceRuntime(current);
+          if (shouldRemainConnected) {
+            await this.startManaged(connectionId, true);
+          }
+        } catch (rollbackError) {
+          rollbackFailures.push(rollbackError);
+        }
+      } else {
+        // The replacement was durably written before runtime replacement
+        // began. If writing the old registry back fails, keep memory aligned
+        // with that last known durable value and retire all affected routing.
         this.profiles.set(connectionId, {
           profile: replacement,
           readOnly: false,
         });
         this.registry = nextRegistry;
-        if (
-          shouldRemainConnected ||
-          replacement.auto_connect ||
-          this.args.manager.defaultId() === connectionId
-        ) {
-          await this.startManaged(connectionId, true);
-        }
-      } catch (error) {
-        this.disableRetry(connectionId);
-        const rollbackFailures: unknown[] = [];
-        let persistenceRolledBack = true;
         try {
-          await this.args.store.save(registry);
+          await this.managerOf(connectionId).stop(connectionId);
         } catch (rollbackError) {
-          persistenceRolledBack = false;
           rollbackFailures.push(rollbackError);
-          this.disableMutationsAfterRollbackFailure();
         }
-        if (persistenceRolledBack) {
-          this.profiles.set(connectionId, {
-            profile: current,
-            readOnly: false,
-          });
-          this.registry = registry;
-          try {
-            await this.replaceRuntime(current);
-            if (shouldRemainConnected) {
-              await this.startManaged(connectionId, true);
-            }
-          } catch (rollbackError) {
-            rollbackFailures.push(rollbackError);
-          }
-        } else {
-          // The replacement was durably written before runtime replacement
-          // began. If writing the old registry back fails, keep memory aligned
-          // with that last known durable value and retire all affected routing.
-          this.profiles.set(connectionId, {
-            profile: replacement,
-            readOnly: false,
-          });
-          this.registry = nextRegistry;
-          try {
-            await this.managerOf(connectionId).stop(connectionId);
-          } catch (rollbackError) {
-            rollbackFailures.push(rollbackError);
-          }
-        }
-        if (rollbackFailures.length > 0) {
-          throw new AggregateError(
-            [error, ...rollbackFailures],
-            "connection update failed and rollback was incomplete",
-            { cause: error },
-          );
-        }
-        throw error;
       }
-      return this.item(connectionId);
-    });
+      if (rollbackFailures.length > 0) {
+        throw new AggregateError(
+          [error, ...rollbackFailures],
+          "connection update failed and rollback was incomplete",
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    return this.item(connectionId);
   }
 
   remove(connectionId: unknown): Promise<{ ok: true }> {
@@ -668,7 +663,9 @@ export class ConnectionProfileService<
           "explicit CLI/environment connection remains the process default",
         );
       }
-      const core = isCoreProfile(this.requireWritableProfile(connectionId));
+      const core = !this.args.manager.has(
+        this.requireWritableProfile(connectionId).id,
+      );
       const registry = this.requireRegistry();
       const nextRegistry: PersistedConnectionRegistry = {
         ...registry,
@@ -696,9 +693,7 @@ export class ConnectionProfileService<
     });
   }
 
-  connect(
-    connectionId: unknown,
-  ): Promise<ConnectionProfileListItem | CoreConnectionListItem> {
+  connect(connectionId: unknown): Promise<RuntimeConnectionListItem> {
     if (
       this.args.discoverHost &&
       !this.args.bootstrap.explicitStartupOverride &&
@@ -717,9 +712,7 @@ export class ConnectionProfileService<
     });
   }
 
-  disconnect(
-    connectionId: unknown,
-  ): Promise<ConnectionProfileListItem | CoreConnectionListItem> {
+  disconnect(connectionId: unknown): Promise<RuntimeConnectionListItem> {
     return this.mutate(async () => {
       if (typeof connectionId !== "string")
         throw new Error("connection id is required");
@@ -745,11 +738,9 @@ export class ConnectionProfileService<
     } else {
       profile = validateConnectionProfile(value);
     }
-    if (isCoreProfile(profile)) {
-      const test = this.core().test;
-      if (!test) throw new Error("herdr-core connections cannot be tested");
-      return test(profile);
-    }
+    if (isCoreProfile(profile)) return testCoreProfile(this.args.core, profile);
+    if (isTmuxProfile(profile))
+      throw new Error("Use Connect to watch an enabled tmux server");
     return (this.args.testProfile ?? testConnectionProfile)(profile);
   }
 
@@ -763,7 +754,8 @@ export class ConnectionProfileService<
   }
 
   private enableRetry(connectionId: string): void {
-    this.requireProfile(connectionId);
+    const profile = this.requireProfile(connectionId).profile;
+    if (isTmuxProfile(profile) && !profile.enabled) return;
     if (this.supervisionStopped) return;
     const state = this.retryState(connectionId);
     state.token += 1;
@@ -806,7 +798,8 @@ export class ConnectionProfileService<
     connectionId: string,
     resetRetry: boolean,
   ): Promise<void> {
-    this.requireProfile(connectionId);
+    const profile = this.requireProfile(connectionId).profile;
+    if (isTmuxProfile(profile) && !profile.enabled) return;
     if (resetRetry) {
       this.enableRetry(connectionId);
     }
@@ -940,9 +933,7 @@ export class ConnectionProfileService<
     );
   }
 
-  private item(
-    connectionId: string,
-  ): ConnectionProfileListItem | CoreConnectionListItem {
+  private item(connectionId: string): RuntimeConnectionListItem {
     const status = this.managerOf(connectionId).status(connectionId);
     const entry = this.requireProfile(connectionId);
     const profile = publicConnectionProfile(entry.profile, entry.readOnly);

@@ -1,4 +1,5 @@
 import { harnessEntry } from "../../../shared/harnessRegistry";
+import { tmuxClientForeground } from "../tmux/foreground";
 import { withAgentFolders } from "../agent/harness-folders";
 /**
  * The conversation an agent's own process names (world-agent-identity
@@ -64,7 +65,7 @@ export type ProcessClaim = (
       source?: "launch" | typeof DIRECTORY_SOURCE;
     }
   | { state: "unknown"; reason: string }
-) & { harness_folder?: string };
+) & { harness_folder?: string; foreground?: { pid: number; name: string } };
 
 /**
  * What a runtime says runs in front of one terminal: the only part of a
@@ -128,11 +129,26 @@ export async function readProcessClaim(
           return key;
         }
       : undefined;
-  const claim = await readFront(front, files, harness, observe);
+  let foreground: ProcessClaim["foreground"];
+  const claim = await readFront(
+    async () => {
+      const seen = await front();
+      if ("processes" in seen)
+        foreground = tmuxClientForeground(seen.processes);
+      return seen;
+    },
+    files,
+    harness,
+    observe,
+  );
   const result = await withAgentFolders(cache, key ?? undefined, () =>
     withDirectory(claim, files, harness, folder),
   );
-  return key && stillCurrent() ? { ...result, harness_folder: key } : result;
+  return {
+    ...result,
+    ...(key && stillCurrent() ? { harness_folder: key } : {}),
+    ...(foreground ? { foreground } : {}),
+  };
 }
 async function withDirectory(
   claim: ProcessClaim,

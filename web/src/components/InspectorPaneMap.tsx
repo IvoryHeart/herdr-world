@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, PanelsTopLeft } from "lucide-react";
 import type { Pane, PaneLayout } from "../types";
@@ -40,7 +41,7 @@ export function InspectorPaneMap({
 }) {
   // A single-pane tab shows no glyph and reads no layout.
   return tabPanes.length > 1 ? (
-    tabPanes.some((pane) => pane.runtime === "herdr-core") ? (
+    tabPanes.some((pane) => runtimeHas(pane.runtime, "sharedLayout")) ? (
       <PaneMapButton tabPanes={tabPanes} {...props} layout={null} />
     ) : (
       <TuiPaneMap tabPanes={tabPanes} {...props} />

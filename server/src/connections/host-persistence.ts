@@ -6,7 +6,6 @@ import {
   type ConnectionProfile,
   type ConnectionProfileStore,
   type PersistedConnectionRegistry,
-  isCoreProfile,
 } from "./profiles";
 import { STARTUP_DEFAULT_CONNECTION_ID } from "./types";
 
@@ -17,7 +16,7 @@ export async function persistHostCatalogue(args: {
   previous: PersistedConnectionRegistry | null;
   profiles: Map<string, { profile: ConnectionProfile; readOnly: boolean }>;
   explicitStartupOverride: boolean;
-  manager: Pick<ConnectionManager, "defaultId" | "setDefault">;
+  manager: Pick<ConnectionManager, "defaultId" | "setDefault" | "has">;
   store: ConnectionProfileStore;
   register(profile: ConnectionProfile): void;
   managerOf(id: string): RoutedManager;
@@ -76,7 +75,8 @@ export async function persistHostCatalogue(args: {
       args.manager.setDefault(defaultId, {
         external: Boolean(
           args.profiles.get(defaultId) &&
-            isCoreProfile(args.profiles.get(defaultId)!.profile),
+            !args.managerOf(defaultId).has("__never__") &&
+            !args.managerOf(defaultId).has(""),
         ),
       });
   }

@@ -1,3 +1,4 @@
+import { runtimeDescriptor } from "../../../shared/runtimeAbilities";
 /**
  * World's one search (#159): every view's search box finds hosts, rooms,
  * tables, agents and terminals with the same matching. A query is words;
@@ -35,7 +36,7 @@ export function worldTextMatches(text: string, words: readonly string[]) {
 function worldLeafTraitWords(leaf: WorldLeafObject) {
   const harness = leaf.kind === "agent" ? leaf.pane.agent : undefined;
   return [
-    leaf.runtime === "herdr-core" ? "herdr-core core" : "herdr tui",
+    runtimeDescriptor(leaf.runtime)?.label ?? leaf.runtime ?? "",
     harness,
     harness ? harnessName(harness) : undefined,
     leaf.kind === "agent"

@@ -8,7 +8,9 @@
     "quint/world-write-path.test.ts",
     "server/src/world/commands.test.ts",
     "server/src/world/snapshot.test.ts",
-    "web/src/world/worldReplica.test.ts"
+    "web/src/world/worldReplica.test.ts",
+    "server/src/world/world-cross-view.test.ts",
+    "server/src/tmux/source-matching.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/1406",
   "status": "pending",
@@ -27,5 +29,6 @@
     ],
     "checks": ["bun run verification:gate"],
     "review": "New design contract pending PR review."
-  }
+  },
+  "evidenceDecision": " Published tmux descriptors, screen-only abilities, stale refusal and nested links are read through two World replicas, Town, Board, Desk and CLI. Exact source matching is a pure function of one admitted publication: its 128-case finite matrix covers every Boolean qualification and native process identity is independently fenced before/after reads. No command, epoch or acknowledgement transition changes; existing write-path exploration remains required in CI."
 }

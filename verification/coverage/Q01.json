@@ -10,7 +10,10 @@
     "server/src/connections/shutdown.test.ts",
     "server/src/connections/runtime.test.ts",
     "server/src/connections/ssh-profile-process.test.ts",
-    "server/src/world/town-move.test.ts"
+    "server/src/world/town-move.test.ts",
+    "server/src/tmux/runtime.test.ts",
+    "server/src/tmux/connections.test.ts",
+    "server/src/tmux/native.test.ts"
   ],
   "acceptedDelivery": "https://github.com/IvoryHeart/herdr-world/pull/145",
   "technique": "lifecycle",
@@ -37,5 +40,5 @@
     "review": "https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164",
     "scope": "Accepted documented bounds, mandatory consumers and excluded claims; final implementation/gate/resource acceptance is recorded in review 5517420140."
   },
-  "evidenceDecision": "World's runtime writes (desk and agent moves through World, world-one-object 9.1) consume the captured ready lease and refuse a retired queued generation without reading or moving another runtime; appearance is now World's own store and reads no lease. This direct evidence supplements the unchanged manager model/replay and does not expand that model’s domain. Issue #1728 mutation regression: a stray reconnect mark or failed-runtime retirement leaves a ready or stopped connection, its runtime and its lease untouched."
+  "evidenceDecision": "World's runtime writes (desk and agent moves through World, world-one-object 9.1) consume the captured ready lease and refuse a retired queued generation without reading or moving another runtime; appearance is now World's own store and reads no lease. This direct evidence supplements the unchanged manager model/replay and does not expand that model\u2019s domain. Issue #1728 mutation regression: a stray reconnect mark or failed-runtime retirement leaves a ready or stopped connection, its runtime and its lease untouched. Third runtime provider uses the unchanged ConnectionManager lease/generation state machine. Actual tmux consumers cover disabled acquisition, disconnect, restart/reused pane, retired read and preserved saved identities; Linux tmux 3.4 native evidence checks existing-only lookup and second-viewer size. No new write or recovery transition is added; the existing pairwise model applies to each independently owned manager. Full verification remains required in PR CI."
 }

@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { normalizeAgentName } from "../agent/chat-harnesses";
 import { reportedSessionId } from "../agent/harness-session-id";
 import type { AgentsPort } from "../storage/agent-store";
@@ -80,7 +81,13 @@ export function runtimeNames(panes: readonly Row[], tabs?: readonly Row[]) {
     (tabs ?? []).map((tab) => [tab.tab_id, text(tab.label)] as const),
   );
   return (pane: Row): string | null => {
-    if (pane.runtime === "herdr-core") return text(pane.where_tab);
+    if (
+      runtimeHas(
+        typeof pane.runtime === "string" ? pane.runtime : undefined,
+        "sharedLayout",
+      )
+    )
+      return text(pane.where_tab);
     if (!tabs || seated.get(pane.tab_id) !== 1) return null;
     return labels.get(pane.tab_id) ?? null;
   };

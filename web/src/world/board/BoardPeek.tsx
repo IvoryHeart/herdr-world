@@ -69,6 +69,7 @@ export function BoardPeek({
   onHold(hold: boolean): void;
 }) {
   const { leaf, name, where, canReply, anchor } = target;
+  const watchingOnly = Boolean(leaf.viewOnly && !leaf.coreControl);
   // A herdr-core agent drawn here is seen in Herdr's apps too.
   const coreShared = coreSharedOf(
     leaf.connectionId,
@@ -250,8 +251,13 @@ export function BoardPeek({
           ))}
         </div>
       ) : null}
-      <div className="board-peek-actions" role="group" aria-label="Chat">
-        {done ? (
+      {watchingOnly ? <p>{leaf.viewOnly}</p> : null}
+      <div
+        className="board-peek-actions"
+        role="group"
+        aria-label={watchingOnly ? "Screen" : "Chat"}
+      >
+        {done && !watchingOnly ? (
           <button
             type="button"
             disabled={!report.review.ready || Boolean(leaf.viewOnly)}
@@ -293,16 +299,20 @@ export function BoardPeek({
             <span>Files</span>
           </button>
         ) : null}
-        {leaf.viewOnly && !leaf.watch ? (
+        {leaf.viewOnly && !leaf.watch && !leaf.screen ? (
           <button type="button" disabled title={leaf.viewOnly}>
-            <span>{done ? "Follow up" : "Open"}</span>
+            <span>
+              {watchingOnly ? "Read screen" : done ? "Follow up" : "Open"}
+            </span>
           </button>
-        ) : canReply || leaf.watch ? (
+        ) : canReply || leaf.watch || leaf.screen ? (
           <button type="button" onClick={onOpen}>
-            <span>{done ? "Follow up" : "Open"}</span>
+            <span>
+              {watchingOnly ? "Read screen" : done ? "Follow up" : "Open"}
+            </span>
           </button>
         ) : null}
-        {moveTo.length ? (
+        {moveTo.length && !watchingOnly ? (
           <button
             type="button"
             aria-expanded={moving}

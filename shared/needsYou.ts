@@ -1,3 +1,4 @@
+import { runtimeHas } from "./runtimeAbilities";
 /**
  * One "needs you" set and its counts (openspec world-one-object, task 7.2).
  * World derives what waits on the person once per publication, from the open
@@ -23,7 +24,7 @@ type Row = Record<string, unknown>;
 /** A connection as `world.snapshot` publishes it, as far as this reads it. */
 export type NeedsYouConnection = {
   connection_id: string;
-  runtime?: "herdr-core";
+  runtime?: string;
   state: string;
   generation: number;
   snapshot_generation: number | null;
@@ -104,9 +105,10 @@ function sessionFingerprint(
   agents: readonly Row[],
   fingerprint: SessionFingerprint,
 ) {
-  const current = isAgentPane(pane)
-    ? fingerprint(pane.agent_session)
-    : undefined;
+  const current =
+    isAgentPane(pane) || pane.linked_desk
+      ? fingerprint(pane.agent_session)
+      : undefined;
   if (!current) return undefined;
   const metadata = agentListRecord(agents, pane as never);
   const observed = metadata?.agent_session;
@@ -135,7 +137,7 @@ function asksHere(
     actor.terminal_id.length > 0 &&
     actor.terminal_id === pane.terminal_id &&
     actor.connection_generation === connection.generation &&
-    (connection.runtime === "herdr-core"
+    (runtimeHas(connection.runtime, "terminalSeat")
       ? typeof actor.agent_session_fingerprint === "string" &&
         actor.agent_session_fingerprint === pane.core_occupant_fingerprint
       : actor.agent_session_fingerprint === undefined ||
@@ -166,17 +168,33 @@ export function needsYou(
   const byConnection: WorldNeedsYou["by_connection"] = {};
   const counted = (id: string) =>
     (byConnection[id] ??= { asks: 0, blocked: 0 });
+  const linkedQuestions = new Set<string>();
   const placed = (ask: NeedsYouAsk) => {
     const connection = reads.get(ask.actor.connection_id ?? "");
     const pane = connection?.snapshot?.panes.find(
       (row) => row.pane_id === ask.actor.pane_id,
     );
-    return connection && pane && asksHere(ask, connection, pane, fingerprint)
-      ? {
-          connection_id: connection.connection_id,
-          pane_id: String(pane.pane_id),
-        }
-      : null;
+    if (!connection || !pane || !asksHere(ask, connection, pane, fingerprint))
+      return null;
+    const link = pane.linked_desk as
+      | { connection_id?: string; terminal_id?: string }
+      | undefined;
+    if (link) {
+      const owner = reads.get(link.connection_id ?? "");
+      const target = owner?.snapshot?.panes.find(
+        (row) => row.terminal_id === link.terminal_id,
+      );
+      if (!owner || !target) return null;
+      linkedQuestions.add(paneOf(owner.connection_id, String(target.pane_id)));
+      return {
+        connection_id: owner.connection_id,
+        pane_id: String(target.pane_id),
+      };
+    }
+    return {
+      connection_id: connection.connection_id,
+      pane_id: String(pane.pane_id),
+    };
   };
   const entries: WorldNeedsYouEntry[] = [];
   for (const ask of [...asks].sort((left, right) => left.at - right.at)) {
@@ -189,6 +207,12 @@ export function needsYou(
     const agents = connection.snapshot?.agents ?? [];
     for (const pane of connection.snapshot?.panes ?? []) {
       if (!isAgentPane(pane) || pane.status !== "blocked") continue;
+      if (
+        linkedQuestions.has(
+          paneOf(connection.connection_id, String(pane.pane_id)),
+        )
+      )
+        continue;
       const at =
         agentActivityAt(pane, agentListRecord(agents, pane as never)) ??
         waitingSince(connection, pane);

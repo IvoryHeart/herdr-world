@@ -1,6 +1,7 @@
 import { worldAct } from "../../shared/worldActions";
 import {
-  changedCoreHosts,
+  changedHostCatalogue,
+  validatedConnectionCatalogue,
   refreshBridgeStatus,
   sharedAcquisitionEnabled,
 } from "./store/catalogue";
@@ -76,7 +77,6 @@ import {
 import {
   bridge,
   type ConnectionSummary,
-  parseConnectionSummary,
   type ConnectionClient,
   UncertainRequestError,
   type ConnectionStatus,
@@ -453,20 +453,8 @@ export function applyConnectionCatalog(
   ) {
     return false;
   }
-  const catalog = result as {
-    default_connection_id?: unknown;
-    connections?: unknown;
-  };
-  if (
-    !Array.isArray(catalog.connections) ||
-    catalog.connections.some(
-      (value) => parseConnectionSummary(value) === null,
-    ) ||
-    new Set(
-      catalog.connections.map((value) => parseConnectionSummary(value)!.id),
-    ).size !== catalog.connections.length
-  )
-    return false;
+  const catalog = validatedConnectionCatalogue(result);
+  if (!catalog) return false;
   appliedCatalogRequestSeq = requestSeq;
   const readinessChanged = !state.catalogueReady;
   const defaultConnectionId =
@@ -478,8 +466,9 @@ export function applyConnectionCatalog(
     ? mergeConnectionCatalog(state.connections, catalog.connections)
     : state.connections;
   // Hosts only (no TUI session follows); every path below publishes them.
-  const coreConnections = changedCoreHosts(state.coreConnections, result);
-  if (coreConnections) state = { ...state, coreConnections };
+  const { state: catalogueState, changed: coreConnections } =
+    changedHostCatalogue(state, result);
+  state = catalogueState;
   catalogReadyForConnection = true;
   bridge.setConnectionRuntimeGenerations(connections);
   const nextActive = connections.find(

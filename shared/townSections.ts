@@ -1,3 +1,4 @@
+import { runtimeHas } from "./runtimeAbilities";
 /**
  * Town's sections (openspec/changes/towns-per-host D1, D2, D5): a per-host
  * building is split into a section per host, `<place>/<host id>`. World
@@ -516,10 +517,10 @@ export function townSectionRefusal(
  */
 export function hireReachNote(
   section: Pick<TownSection, "label" | "this_computer"> | null | undefined,
-  runtime: "herdr" | "herdr-core",
+  runtime: string,
 ): string | null {
   if (!section || section.this_computer) return null;
-  return runtime === "herdr-core"
+  return runtimeHas(runtime, "terminalSeat")
     ? `Without the herdr-world CLI on ${section.label}, this agent can report only to its parent.`
     : `Without the herdr-world CLI on ${section.label}, this agent's asks and results can't reach World.`;
 }

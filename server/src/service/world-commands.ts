@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { hostNames } from "../connections/hosts";
@@ -137,6 +138,7 @@ export function composeWorldPublication(
     profiles?(): {
       list(): readonly GroupingProfile[];
       coreList(): readonly GroupingProfile[];
+      runtimeList?(): readonly GroupingProfile[];
       /** The host catalogue: a host the user named is called by that name. */
       hosts?: { list(): Parameters<typeof hostNames>[0] };
     };
@@ -352,7 +354,12 @@ export function composeWorldPublication(
       const grouping = profiles
         ? publishedHostGrouping(
             {
-              connections: profiles().list(),
+              connections:
+                profiles()
+                  .runtimeList?.()
+                  .filter(
+                    (entry) => !runtimeHas(entry.runtime, "sharedLayout"),
+                  ) ?? profiles().list(),
               core: profiles().coreList(),
               hostNames: hostNames(profiles().hosts?.list() ?? []),
             },
@@ -368,8 +375,11 @@ export function composeWorldPublication(
         const colours = boardAppearance().layout.colors ?? {};
         grouping.hosts = grouping.hosts.map((host) => {
           const owner =
-            host.members.find((member) => member.runtime === "herdr-core") ??
-            host.members[0]!;
+            host.members.find(
+              (member) =>
+                runtimeHas(member.runtime, "hostFiles") &&
+                runtimeHas(member.runtime, "terminalSeat"),
+            ) ?? host.members[0]!;
           const access = reaches?.find(
             (one) => one.connection_id === owner.connection_id,
           );

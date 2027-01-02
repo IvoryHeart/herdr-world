@@ -1,4 +1,5 @@
 import { bindFolders } from "../world/harness-folders";
+import { coalesceNestedTmux } from "../tmux/source-matching";
 /** The service's agent compositions: World's agent records. */
 
 import type { Clock } from "./ports";
@@ -51,6 +52,9 @@ type RuntimeRename = Parameters<
  * for a herdr-core terminal.
  */
 export function composeAgentRecords(deps: {
+  runtimeKind?(id: string): string;
+  processReader?: Parameters<typeof createProcessConversations>[0]["reader"];
+  sameHost?(a: string, b: string): boolean;
   storage: {
     agents?: AgentsPort;
     board(): { get(): BoardDocument };
@@ -105,7 +109,8 @@ export function composeAgentRecords(deps: {
   conversations?: ReturnType<typeof createPublishedConversations>;
 }) {
   const adapter = (id: string) =>
-    deps.connectionManager.has(id) ? "herdr" : "herdr-core";
+    deps.runtimeKind?.(id) ??
+    (deps.connectionManager.has(id) ? "herdr" : "herdr-core");
   // An observation can outlive its connection; a removed one is not current.
   const isCurrent = (id: string, generation: number) => {
     if (!deps.observedConnections.has(id)) return false;
@@ -208,6 +213,8 @@ export function composeAgentRecords(deps: {
     observeFolders: true,
     now: () => deps.clock.now(),
     reader(id, generation, terminals) {
+      const provider = deps.processReader?.(id, generation, terminals);
+      if (provider) return provider;
       if (!deps.connectionManager.has(id))
         return coreReader(id, generation, terminals);
       const lease = deps.connectionManager.readyRuntimeLease(id);
@@ -267,11 +274,22 @@ export function composeAgentRecords(deps: {
             ? (claimFor(agent.seat)?.harness_folder ?? null)
             : null,
       }));
-      conversations.published(agents, published.connections, (seat) => {
-        const claim = claimFor(seat);
-        return claim && claim.state !== "unknown" ? claim.session : undefined;
-      });
-      return { ...published, agents };
+      const coalesced = deps.sameHost
+        ? coalesceNestedTmux(agents, published.connections, {
+            sameHost: deps.sameHost,
+            claim: (id, terminal, generation) =>
+              processes.claim(id, terminal, generation),
+          })
+        : { agents, connections: published.connections };
+      conversations.published(
+        coalesced.agents,
+        coalesced.connections,
+        (seat) => {
+          const claim = claimFor(seat);
+          return claim && claim.state !== "unknown" ? claim.session : undefined;
+        },
+      );
+      return { ...published, ...coalesced };
     },
     /** What Chat reads: the conversations World published last. */
     conversations: conversations.port,

@@ -1,4 +1,4 @@
-import { CORE_WATCH_TITLE, viewOnlyMessage } from "./viewOnly";
+import { deskPrimaryAction, viewOnlyMessage } from "./viewOnly";
 import { Screen } from "./DeskScreen";
 import { useDrawReadiness } from "./useDrawReadiness";
 import { agentDirectory } from "./deskDirectory";
@@ -383,13 +383,13 @@ export function DeskBoard({
   const open = (leaf: WorldLeafObject) => {
     cancelPreview();
     // World can't control it: watch its terminal, or say why not.
-    if (leaf.viewOnly && !leaf.watch) {
+    if (leaf.viewOnly && !leaf.watch && !leaf.screen) {
       setError(leaf.viewOnly);
       return;
     }
     setError(null);
     // Watching a core terminal is not opening it in World's own record.
-    if (!leaf.watch) void recordOpen(leaf);
+    if (!leaf.watch && !leaf.screen) void recordOpen(leaf);
     void onOpen(leaf.id).catch((reason: unknown) =>
       setError(
         reason instanceof Error ? reason.message : "Could not open this agent",
@@ -571,6 +571,7 @@ export function DeskBoard({
   const card = (item: Item) => {
     const index = order.findIndex((entry) => entry.leaf.id === item.leaf.id);
     const { leaf, receipt } = item;
+    const primary = deskPrimaryAction(leaf, item.lane);
     const screen = screens(leaf) ?? "";
     const isFocused = index === focusIndex;
     const ask = receipt?.ask ?? leaf.taskSummary ?? null;
@@ -717,30 +718,18 @@ export function DeskBoard({
             type="button"
             className="is-primary"
             // Answer only goes to Needs you; a core agent opens as a watch.
-            disabled={
-              item.lane !== "needs" && Boolean(leaf.viewOnly) && !leaf.watch
-            }
-            title={
-              item.lane === "needs"
-                ? undefined
-                : leaf.watch
-                  ? CORE_WATCH_TITLE
-                  : leaf.viewOnly
-            }
+            disabled={primary.disabled}
+            title={primary.title}
             onClick={() =>
-              item.lane === "needs"
+              primary.needsAnswer
                 ? openNeedsYou(needsYouLeafKey(leaf.id))
                 : open(leaf)
             }
           >
-            {item.lane === "needs"
-              ? "Answer"
-              : item.lane === "review"
-                ? "Open"
-                : "Watch"}
+            {primary.label}
             <kbd>↵</kbd>
           </button>
-          {item.lane === "review" ? (
+          {item.lane === "review" && !primary.watchingOnly ? (
             <button
               type="button"
               disabled={item.pending || Boolean(leaf.viewOnly)}
@@ -790,7 +779,14 @@ export function DeskBoard({
                 {leaf.name}
                 <WorldAskMark ask={asking.get(leaf.id)} />
               </strong>
-              <small>{meta.join(" · ")}</small>
+              <small>
+                {[
+                  ...meta,
+                  ...(leaf.viewOnly && !leaf.coreControl
+                    ? [leaf.viewOnly]
+                    : []),
+                ].join(" · ")}
+              </small>
             </span>
             {line ? <span className="desk-row-line">{line}</span> : null}
           </span>

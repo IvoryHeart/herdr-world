@@ -77,10 +77,17 @@ undeclared ability.
 
 ### Requirement: State is reported once in World's language
 
-World SHALL publish working, needs you, done, idle, error, away or unknown from
-authoritative structured reports. Existing native status remains authoritative;
+World SHALL publish state from authoritative structured reports. Existing native status remains authoritative;
 OSC 7501 is the common terminal status language where no native state exists.
 World SHALL NOT infer state from screen text, silence, titles or process activity.
+
+#### Scenario: Existing status compatibility until the coordinated migration
+- **WHEN** the tmux provider joins World before the separate seven-state migration
+- **THEN** Herdr and herdr-core SHALL retain their existing five-state publication
+  and error-to-blocked mapping; tmux SHALL retain its distinct reported error
+  internally while using that existing publication
+- **AND** the later migration SHALL publish working, needs you, done, idle, error,
+  away or unknown, with its own delivered consumer changes
 
 #### Scenario: Reported states and no signal
 - **WHEN** a provider translates a current source observation
@@ -195,3 +202,29 @@ NOT become shared-code name checks.
 - **WHEN** an otherwise valid desk has a harness missing from the registry
 - **THEN** World shows its reported identity and state, declaring unsupported
   conversation or launch abilities explicitly rather than hiding the desk
+
+
+### Requirement: tmux is opt-in and read-only
+
+World SHALL discover only existing tmux servers, locally and through the saved
+host's OpenSSH route. A newly found tmux connection SHALL remain disabled until
+the person switches it on. The enabled flag SHALL use the existing saved
+connection file without migrating Herdr or herdr-core profiles.
+
+#### Scenario: Discover and enable
+- **WHEN** discovery finds a running tmux server
+- **THEN** Connections says tmux found, reads no pane screens and offers Switch on
+- **AND** enabling publishes sessions as rooms, panes as desks and registry-recognised programs as agents; shells remain terminals
+- **AND** disabling or disconnecting releases only World's readers, leaving the server and programs running
+
+#### Scenario: Watch without changing another viewer
+- **WHEN** a person reads a tmux desk while another viewer is attached at another size
+- **THEN** World's control observer uses read-only, ignore-size and no-output flags where supported, with two-second scheduled repair or fallback
+- **AND** bounded capture-pane output uses no viewer attachment and cannot claim a size, type, rename, resize, move, start or stop
+- **AND** the desk says Watching only; unsupported controls, Chat and host Files are absent
+
+#### Scenario: Reused pane or changed foreground
+- **WHEN** the server restarts, or the foreground process at a stable pane changes
+- **THEN** the server incarnation retires the old generation, or the captured occupant refuses the read
+- **AND** screen reads verify the instance and foreground group leader before and after capture; unverified foregrounds have no screen ability
+- **AND** absent or unsupported OSC 7501 state remains unknown with its source reason; the screen never supplies agent state

@@ -4,6 +4,34 @@ import type { WorldLeafObject } from "./worldObject";
 export const CORE_WATCH_TITLE =
   "Open its terminal (World fits it while its window is open)";
 
+/** Button presentation for a native control or a published screen-only resource. */
+export function deskPrimaryAction(
+  leaf: WorldLeafObject,
+  lane: "needs" | "review" | "working",
+) {
+  const watchingOnly = Boolean(leaf.viewOnly && !leaf.coreControl);
+  return {
+    watchingOnly,
+    needsAnswer: lane === "needs" && !watchingOnly,
+    disabled:
+      lane !== "needs" && Boolean(leaf.viewOnly) && !leaf.watch && !leaf.screen,
+    title: leaf.screen
+      ? leaf.viewOnly
+      : lane === "needs"
+        ? undefined
+        : leaf.watch
+          ? CORE_WATCH_TITLE
+          : leaf.viewOnly,
+    label: watchingOnly
+      ? "Watch"
+      : lane === "needs"
+        ? "Answer"
+        : lane === "review"
+          ? "Open"
+          : "Watch",
+  };
+}
+
 const WAITING: Record<string, string> = {
   permission: "Waiting for permission",
   question: "Asking a question",
@@ -16,6 +44,8 @@ const WAITING: Record<string, string> = {
  * or screen for it, so this is the whole message it can show.
  */
 export function viewOnlyMessage(leaf: WorldLeafObject): string {
+  if (leaf.screen)
+    return leaf.pane.facts?.state_reason ?? leaf.viewOnly ?? "Watching only";
   const said = leaf.pane.status_message?.trim();
   if (said) return said;
   if (leaf.status === "blocked")

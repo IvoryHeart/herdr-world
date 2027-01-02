@@ -61,3 +61,23 @@ bun run test server/src/adapters/ server/src/world/snapshot.test.ts
 HERDR_WORLD_LIVE_ADAPTERS=1 bun run test server/src/adapters/herdr.live.test.ts
 bun run test scripts/verification-coverage.test.ts
 ```
+
+
+## tmux Read conformance (#2045)
+
+The common conformance now also runs `tmuxAdapter` with its own native-shape
+fixture. The real reader has one active command, a bounded queue, 2048 panes,
+2 MiB per read, control notifications and injected two-second repair/fallback.
+Native capture never attaches a viewer or changes size. OSC format fixtures
+exercise reported state; tmux 3.4 itself supplies unknown.
+
+`source-matching.test.ts` exhausts 128 combinations of exact conversation ID,
+namespace, same host, freshness, native client PID, strong process record and
+unique owner. A separate negative proves that an actual outer harness is not a
+tmux-client witness. `world-cross-view.test.ts` consumes the resulting plain
+terminal/link and one agent in two replicas and view projections. This pure
+publication predicate has no independent scheduling state: that finite decision
+space plus the existing generation/read fences is the selected exhaustive
+alternative to another model. Screen-before/after identity checks and native
+transport evidence remain necessary. No typing, sends, questions or lifecycle
+abilities are advertised by tmux.

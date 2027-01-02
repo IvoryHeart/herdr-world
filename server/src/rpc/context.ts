@@ -29,10 +29,19 @@ type DeskService = ReturnType<typeof createWorldDeskService>;
 /** What the rpc/ namespace handlers share with their World service. */
 /** World's aggregate snapshot over Herdr (TUI) and herdr-core connections. */
 export type ObservedSnapshots = WorldSnapshotService<
-  LegacyConnectionRuntime | CoreConnectionRuntime
+  | LegacyConnectionRuntime
+  | CoreConnectionRuntime
+  | import("../tmux/runtime").TmuxRuntime
 >;
 
 export type RpcServices = {
+  runtimeFixture?(action: string): Promise<unknown>;
+  runtimeScreen?(target: {
+    connection_id: string;
+    generation: number;
+    pane: string;
+    occupant: string;
+  }): Promise<{ text: string }>;
   featureRpc?: ReadonlyMap<
     string,
     import("../features/contract").FeatureRpcHandler

@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 /**
  * World's part of the one search box (#782, #1329, #1355, #1356): what a
  * search finds in World on every runtime and machine, with the views' own
@@ -464,8 +465,11 @@ export function worldFindGroup(
   );
   if (!results.length) return null;
   const isCore = (connectionId: string) =>
-    world.hosts.find((host) => host.connectionId === connectionId)?.connection
-      .runtime === "herdr-core";
+    runtimeHas(
+      world.hosts.find((host) => host.connectionId === connectionId)?.connection
+        .runtime,
+      "terminalSeat",
+    );
   // A page World emptied as it changed shows its last page instead.
   const lastPage =
     Math.floor((results.length - 1) / WORLD_COMMAND_FINDS) *

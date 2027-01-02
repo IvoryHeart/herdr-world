@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import {
   type BinCoreConfirmation,
   binStopField,
@@ -570,7 +571,10 @@ function normalize(
           .slice(0, MAX_LABEL_LENGTH)
           .join("")
       : "";
-  const core = input.runtime === "herdr-core";
+  const core = runtimeHas(
+    typeof input.runtime === "string" ? input.runtime : undefined,
+    "terminalSeat",
+  );
   const confirmation = core ? coreConfirmation(input.confirmation) : null;
   return {
     connection_id: input.connection_id,

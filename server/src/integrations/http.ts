@@ -19,7 +19,7 @@ type Profiles = Pick<
   ConnectionProfileService<any>,
   "list" | "coreList"
 > &
-  Partial<Pick<ConnectionProfileService, "hosts">>;
+  Partial<Pick<ConnectionProfileService, "hosts" | "runtimeList">>;
 
 /** The registry's inputs from the service's existing owners. */
 export function serviceIntegrationsInputs(args: {
@@ -35,38 +35,55 @@ export function serviceIntegrationsInputs(args: {
     ...(args.profiles.hosts
       ? { hosts: () => args.profiles.hosts!.integrations() }
       : {}),
-    runtimes: () => [
-      ...args.profiles.list().map(
-        (item): RuntimeInput => ({
-          id: item.id,
-          label: item.label,
-          runtime: "herdr",
-          state: item.state,
-          generation: item.generation,
-          transport: item.type === "ssh" ? "ssh" : "local",
-          ...(item.type === "ssh"
-            ? { sshDestination: item.ssh_destination }
-            : {}),
-          readOnly: item.read_only,
-          ...(item.error ? { error: item.error.message } : {}),
-        }),
-      ),
-      ...args.profiles.coreList().map(
-        (item): RuntimeInput => ({
-          id: item.id,
-          label: item.label,
-          runtime: "herdr-core",
-          state: item.state,
-          generation: item.generation,
-          transport: item.type,
-          ...(item.type === "ssh" && item.ssh_destination
-            ? { sshDestination: item.ssh_destination }
-            : {}),
-          readOnly: item.read_only,
-          ...(item.error ? { error: item.error.message } : {}),
-        }),
-      ),
-    ],
+    runtimes: () =>
+      args.profiles.runtimeList
+        ? args.profiles.runtimeList().map(
+            (item): RuntimeInput => ({
+              id: item.id,
+              label: item.label,
+              runtime: "runtime" in item ? item.runtime : "herdr",
+              state: item.state,
+              generation: item.generation,
+              transport: item.type,
+              ...(item.type === "ssh"
+                ? { sshDestination: item.ssh_destination }
+                : {}),
+              readOnly: item.read_only,
+              ...(item.error ? { error: item.error.message } : {}),
+            }),
+          )
+        : [
+            ...args.profiles.list().map(
+              (item): RuntimeInput => ({
+                id: item.id,
+                label: item.label,
+                runtime: "herdr",
+                state: item.state,
+                generation: item.generation,
+                transport: item.type === "ssh" ? "ssh" : "local",
+                ...(item.type === "ssh"
+                  ? { sshDestination: item.ssh_destination }
+                  : {}),
+                readOnly: item.read_only,
+                ...(item.error ? { error: item.error.message } : {}),
+              }),
+            ),
+            ...args.profiles.coreList().map(
+              (item): RuntimeInput => ({
+                id: item.id,
+                label: item.label,
+                runtime: "herdr-core",
+                state: item.state,
+                generation: item.generation,
+                transport: item.type,
+                ...(item.type === "ssh" && item.ssh_destination
+                  ? { sshDestination: item.ssh_destination }
+                  : {}),
+                readOnly: item.read_only,
+                ...(item.error ? { error: item.error.message } : {}),
+              }),
+            ),
+          ],
     sources: async () => (await args.sources.snapshot()).sources,
     metrics: () => args.metrics.configuration(),
     harnesses: () => {
