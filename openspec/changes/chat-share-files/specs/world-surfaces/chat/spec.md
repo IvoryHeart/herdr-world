@@ -100,7 +100,7 @@ uploads. Chat SHALL follow the published state, never the browser's clock.
 #### Scenario: A copy expires while Chat is open
 
 - **WHEN** World's clock passes a copy's expiry while its Chat, or its viewer, is open
-- **THEN** the card and the viewer show it expired, with nothing to open or download, whatever the browser's own clock says
+- **THEN** the card and the viewer say it expired and offer nothing to download, whatever the browser's own clock says; a picture, text or PDF they already showed stays readable while Chat stays open, and a file not yet shown offers nothing to open
 
 #### Scenario: World restarts with no runtime connected
 
@@ -131,10 +131,9 @@ a live record to go SHALL be refused with a plain reason.
 
 ### Requirement: Shared file cards
 
-Chat SHALL show a shared picture inline, opening full size on tap; a PDF or
-HTML file with **Open**, showing it in a viewer on the World origin, and
-**Download**; any other file as a card with its name, size, type and
-**Download**. Files shared together SHALL be one card with their caption. The
+Chat SHALL show a shared picture inline, full size on tap; Markdown, text and
+PDF in place (below); HTML with **Open**, in a viewer on the World origin, and
+**Download**; other files with name, size, type and **Download**. Files shared together SHALL be one card with their caption. The
 cards and the viewer SHALL fit a phone without sideways scrolling, with tap
 targets at least 36 pixels. The cards SHALL show also when the agent's
 conversation can't be read, and once in it when it can.
@@ -142,7 +141,7 @@ conversation can't be read, and once in it when it can.
 #### Scenario: A PDF on a phone
 
 - **WHEN** the owner opens a shared PDF from Chat on a phone
-- **THEN** it opens in the viewer at the phone's width, and Close returns to the conversation
+- **THEN** it shows in place at the phone's width, Open shows it full size, and Close returns to the conversation
 
 #### Scenario: A conversation World can't read
 
@@ -153,6 +152,25 @@ conversation can't be read, and once in it when it can.
 
 - **WHEN** a live shared picture cannot be shown
 - **THEN** its card says the preview is unavailable and offers Retry and Download, not Expired
+
+### Requirement: Shared text and PDFs show in place
+
+Chat SHALL show a shared Markdown file rendered, a text or code file as text
+and a PDF in place, through Files' own viewers, without a download; **Open**
+SHALL show it full size and **Download** SHALL stay a secondary action. World
+SHALL decide when it copies a file whether its text is shown: valid UTF-8
+without NUL bytes, at most 512 KiB. A picture a shared Markdown file names
+SHALL show only from an HTTPS address, never from the agent's folder.
+
+#### Scenario: A Markdown report on a phone
+
+- **WHEN** an agent shares `notes.md` and the owner opens its Chat on a phone
+- **THEN** the note shows rendered in place, headings and lists as in Files, without downloading, and fits the phone's width
+
+#### Scenario: The agent's folder changes
+
+- **WHEN** the agent moves to another folder or changes the file after sharing it
+- **THEN** Chat keeps showing the copy World made, unchanged
 
 ### Requirement: Shared pages stay sealed
 

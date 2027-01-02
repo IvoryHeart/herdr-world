@@ -645,9 +645,8 @@ export function AgentChat({
     conversation,
   );
   // Files it shared with the owner (#1837), as World published them.
-  const { cards: shareCards, viewer: shareViewer } = useChatShareCards(
-    useChatShares(connectionClient.connectionId, pane.pane_id),
-  );
+  const shares = useChatShares(connectionClient.connectionId, pane.pane_id);
+  const { cards: shareCards, viewer: shareViewer } = useChatShareCards(shares);
   // A new turn clears the last stop note.
   useEffect(() => {
     if (liveStatus !== "working") setStopNote("");
@@ -859,7 +858,7 @@ export function AgentChat({
                     },
                   ]
                 : []),
-              ...chatSentCards(made),
+              ...chatSentCards(made, shares),
               ...shareCards,
               ...placedSends(
                 [...pending, ...commands],

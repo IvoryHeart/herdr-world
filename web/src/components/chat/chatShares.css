@@ -165,3 +165,126 @@
   background: var(--panel, #1b1b1f);
   color: var(--text, inherit);
 }
+
+/* A file shown in place through Files' viewers (#1983). */
+.chat-share:has(.chat-share-shown) {
+  max-width: min(640px, 100%);
+}
+
+.chat-share-shown {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.chat-share-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-soft, var(--border));
+  border-radius: 6px;
+  background: var(--viewer-code-bg, var(--panel));
+}
+
+.chat-share-preview .file-preview-state {
+  padding: 10px 12px;
+  color: var(--muted);
+}
+
+.chat-share-markdown {
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.chat-share-code .cm-editor {
+  height: auto;
+  max-height: min(50vh, 420px);
+}
+
+.chat-share-pdf {
+  height: min(60vh, 480px);
+}
+
+.chat-share-pdf .file-preview-pdf,
+.chat-share-pdf > * {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.chat-share-viewer-bar .chat-share-meta {
+  white-space: nowrap;
+}
+
+/* In the viewer, a text or PDF fills the screen and scrolls there. */
+.chat-share-viewer-body:is(
+  [data-share-kind="markdown"],
+  [data-share-kind="text"],
+  [data-share-kind="pdf"]
+) {
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.chat-share-viewer-body:is(
+    [data-share-kind="markdown"],
+    [data-share-kind="text"],
+    [data-share-kind="pdf"]
+  )
+  > .chat-share-preview {
+  flex: 1 1 auto;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Text keeps a readable line length; a PDF uses the whole width. */
+.chat-share-viewer-body:not([data-share-kind="pdf"]) > .chat-share-preview {
+  max-width: 960px;
+}
+
+.chat-share-viewer-body .chat-share-markdown,
+.chat-share-viewer-body .chat-share-code .cm-editor {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+.chat-share-viewer-body .chat-share-code {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-share-viewer-body .chat-share-pdf {
+  height: auto;
+}
+
+/* Settings → Agents → Files your agents send (#1983). */
+.chat-sends-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-sends-hint {
+  margin: 0;
+  color: var(--muted);
+}
+
+.chat-sends-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+
+.chat-sends-error {
+  margin: 0;
+  color: var(--danger, #c0392b);
+}

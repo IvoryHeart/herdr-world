@@ -861,7 +861,7 @@ function codeMirrorAnnotationExtensions(
   ];
 }
 
-function CodeMirrorPreview({
+export function CodeMirrorPreview({
   text,
   path,
   line,
