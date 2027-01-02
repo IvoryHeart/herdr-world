@@ -9,6 +9,12 @@
 import type { WorldLeafObject, WorldObject } from "./worldObject";
 
 type WorldNeedsYouEntry =
+  | {
+      kind: "result";
+      result: import("../../../shared/worldResults").WorldResult;
+      at: number;
+      pane?: WorldNeedsYouPane;
+    }
   | { kind: "ask"; askId: string; at: number; pane?: WorldNeedsYouPane }
   | { kind: "blocked"; pane: WorldNeedsYouPane; at?: number };
 
@@ -17,6 +23,7 @@ type WorldNeedsYouPane = { connectionId: string; paneId: string };
 export type WorldNeedsYou = {
   entries: WorldNeedsYouEntry[];
   count: number;
+  resultCount?: number;
   /** Per connection: its placed questions and blocked agents. */
   byConnection: Readonly<Record<string, { asks: number; blocked: number }>>;
 };
@@ -59,6 +66,17 @@ export function parseWorldNeedsYou(value: unknown): WorldNeedsYou | undefined {
         at,
         ...(where ? { pane: where } : {}),
       });
+    else if (
+      entry.kind === "result" &&
+      record(entry.result) &&
+      at !== undefined
+    )
+      entries.push({
+        kind: "result",
+        result:
+          entry.result as import("../../../shared/worldResults").WorldResult,
+        at,
+      });
     else if (entry.kind === "blocked" && where)
       entries.push({
         kind: "blocked",
@@ -73,7 +91,14 @@ export function parseWorldNeedsYou(value: unknown): WorldNeedsYou | undefined {
     const blocked = time(value?.blocked) ?? 0;
     byConnection[id] = { asks, blocked };
   }
-  return { entries, count: entries.length, byConnection };
+  return {
+    entries,
+    count: entries.length,
+    byConnection,
+    ...(time(item.result_count)
+      ? { resultCount: time(item.result_count) }
+      : {}),
+  };
 }
 
 /** The published pane key: a connection's own pane. */

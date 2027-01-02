@@ -161,7 +161,10 @@ export function createAskRecipients(deps: {
   /**
    * A core asker's current binding and its fenced native-send capability.
    */
-  function resolveCore(recipient: CoreAnswerRecipient): RecipientResolution {
+  function resolveCore(
+    recipient: CoreAnswerRecipient,
+    strict = false,
+  ): RecipientResolution {
     if (!coreSource()?.has(recipient.connection_id))
       return {
         state: "ended",
@@ -188,6 +191,11 @@ export function createAskRecipients(deps: {
       return {
         state: "ended",
         reason: "The original terminal ended; use ask get",
+      };
+    if (strict && occupant.fingerprint !== recipient.reported.fingerprint)
+      return {
+        state: "unconfirmed",
+        reason: "The original receiver was replaced",
       };
     if (!occupant.foreground)
       return {
@@ -266,11 +274,18 @@ export function createAskRecipients(deps: {
   }
   async function resolve(
     recipient: AnswerRecipient | null | undefined,
+    strict = false,
   ): Promise<RecipientResolution> {
     if (!validRecipient(recipient))
       return {
         state: "unconfirmed",
         reason: "No verified original recipient binding; use ask get",
+      };
+    if (strict && recipient.adapter === "herdr")
+      return {
+        state: "unconfirmed",
+        reason:
+          "Herdr TUI cannot safely preserve a typed draft during automatic wakes; read with herdr-world result ls --owed",
       };
     if (recipient.service_incarnation !== deps.incarnation)
       return {
@@ -288,7 +303,7 @@ export function createAskRecipients(deps: {
         state: "ended",
         reason: "The original connection was removed; use ask get",
       };
-    if ("core_id" in recipient) return resolveCore(recipient);
+    if ("core_id" in recipient) return resolveCore(recipient, strict);
     if (recipient.adapter === "herdr-core") {
       const core = coreConnections();
       const lease = core?.readyRuntimeLease(recipient.connection_id);
@@ -321,7 +336,7 @@ export function createAskRecipients(deps: {
       let change;
       try {
         change = coreRecipientChange(
-          token,
+          strict ? recipient.conversation.fingerprint : token,
           view.epoch.coreId,
           view.terminal(recipient.pane_id),
           view.occupancy(recipient.pane_id),

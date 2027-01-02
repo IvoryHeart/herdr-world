@@ -16,13 +16,25 @@ import {
  * recently, as Desk's review lane.
  */
 export type NeedsYouItem =
+  | {
+      kind: "result";
+      key: string;
+      result: import("../../../shared/worldResults").WorldResult;
+      leaf: null;
+    }
   | { kind: "asks"; key: string; ask: WorldAsk; leaf: WorldLeafObject | null }
   | { kind: "needs"; key: string; leaf: WorldLeafObject }
   | { kind: "done"; key: string; leaf: WorldLeafObject };
 
 /** What an item is called: its agent's World name, else its ask's. */
 export const itemName = (item: NeedsYouItem) =>
-  item.leaf ? item.leaf.name : item.kind === "asks" ? askerName(item.ask) : "";
+  item.leaf
+    ? item.leaf.name
+    : item.kind === "asks"
+      ? askerName(item.ask)
+      : item.kind === "result"
+        ? `Result for ${item.result.receiver}`
+        : "";
 
 /** The item key for an agent, so openers can show the window at it. */
 export const needsYouLeafKey = (leafId: string) => `leaf:${leafId}`;
@@ -47,6 +59,15 @@ export function needsYouItems(
   const at = (leaf: WorldLeafObject) => leaf.lastActivityAt ?? 0;
   return [
     ...published.entries.flatMap((entry): NeedsYouItem[] => {
+      if (entry.kind === "result")
+        return [
+          {
+            kind: "result",
+            key: `result:${entry.result.id}`,
+            result: entry.result,
+            leaf: null,
+          },
+        ];
       const ask = entry.kind === "ask" ? askById.get(entry.askId) : undefined;
       return ask
         ? [

@@ -301,6 +301,7 @@ export function worldLs(snapshot: WorldSnapshotResult) {
   }));
   return snapshot.hosts || grouping
     ? {
+        ...(snapshot.results ? { results: snapshot.results } : {}),
         ...(snapshot.needs_you
           ? {
               needs_you: snapshot.needs_you.count,

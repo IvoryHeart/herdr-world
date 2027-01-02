@@ -1164,6 +1164,7 @@ function service(
     ...(agents ? { agents: records, agentStore: () => agents } : {}),
     // The open questions World holds (world-cli-service.ts openAsks).
     asks: () => ledger.openAsks().asks,
+    results: () => ledger.get().results,
     // Who finished and is not reviewed: Desk's marks and World's reads.
     finishes: {
       records: () => deskRegistry.list().records,
@@ -4379,6 +4380,125 @@ test("sections: a live Observatory section says which harness's limits were not 
       count: section.count,
       reason: section.reason!,
     });
+});
+
+test("a receiver disappearing after delivered input publishes owner attention without changing its receipt", async () => {
+  const store = agentStore(join(root, "result-agents.sqlite"));
+  try {
+    const world = service(
+      { ...twoMachines, harness: harnessSessionFixtures[0]! },
+      store.port,
+    );
+    await world.reply();
+    await store.settled();
+    const live = await world.reply();
+    const receiver = live.agents!.find(
+      (agent) => agent.seat?.connection_id === "box",
+    )!;
+    world.ledger.update((doc) =>
+      doc.results.push({
+        id: "r-delivered",
+        at: 10,
+        actor: { label: "Worker", verified: true },
+        task: "fixture",
+        summary: "Unread after delivery",
+        status: "done",
+        owed: {
+          receiver: receiver.agent_id,
+          decided: "named",
+          recipient: null,
+          batch: "r-delivered",
+          received_at: null,
+          wake: { state: "delivered", reason: "Native input acknowledged" },
+        },
+      }),
+    );
+    world.world.publishWorld();
+    expect((await world.reply()).needs_you?.count).toBe(0);
+    world.offline("box");
+    const replica = browser(world.reply);
+    await replica.refresh();
+    const reply = await world.reply();
+    expect(reply.results![0]!.wake.state).toBe("delivered");
+    expect(reply.results![0]!.attention_reason).toContain("cannot be verified");
+    expect(replica.get().needsYou?.resultCount).toBe(1);
+    expect(
+      needsYouItems(
+        readWorldObject(replica.get().connections),
+        [],
+        () => false,
+        replica.get().needsYou!,
+      ).map((item) => item.key),
+    ).toEqual(["result:r-delivered"]);
+    expect(
+      JSON.parse(await world.cli(["ls", "--json"])).result.results,
+    ).toEqual(reply.results);
+  } finally {
+    store.close();
+  }
+});
+
+test("unread result recovery is one published Needs you fact in Town, Desk, Board and CLI", async () => {
+  const world = service(twoMachines);
+  const replica = browser(world.reply);
+  world.ledger.update((doc) =>
+    doc.results.push({
+      id: "r-recovery",
+      at: 10,
+      actor: { label: "Worker", verified: true },
+      task: "fixture",
+      summary: "Synthetic result retained",
+      status: "done",
+      owed: {
+        receiver: "g-parent",
+        decided: "named",
+        recipient: null,
+        batch: "r-recovery",
+        received_at: null,
+        wake: {
+          state: "uncertain",
+          reason: "Runtime stopped after possible dispatch",
+        },
+      },
+    }),
+  );
+  world.world.publishWorld();
+  await replica.refresh();
+  const reply = await world.reply();
+  expect(reply.results).toHaveLength(1);
+  expect(reply.needs_you?.count).toBe(1);
+  expect(reply.needs_you?.result_count).toBe(1);
+  const published = replica.get().needsYou!;
+  expect(published.entries).toMatchObject([
+    {
+      kind: "result",
+      result: { id: "r-recovery", wake: { state: "uncertain" } },
+    },
+  ]);
+  const object = readWorldObject(replica.get().connections);
+  // All three views use this shared list and the same published count.
+  const items = needsYouItems(object, [], () => false, published);
+  expect(items.map((item) => item.key)).toEqual(["result:r-recovery"]);
+  const office = projectWorldOffice(object, 0);
+  expect(
+    townSummary(
+      office,
+      [],
+      EMPTY_OFFICE_OBSERVABILITY,
+      undefined,
+      [],
+      published,
+    ).counts.needsYou,
+  ).toBe(1);
+  const listed = JSON.parse(await world.cli(["ls", "--json"])).result;
+  expect(listed.results).toEqual(reply.results);
+  expect(listed.needs_you).toBe(published.count);
+  world.ledger.update((doc) => {
+    doc.results[0]!.owed!.received_at = 20;
+  });
+  world.world.publishWorld();
+  await replica.refresh();
+  expect(replica.get().needsYou?.count).toBe(0);
 });
 
 // Fact 6. needs you (world-one-object task 7.2): the service derives one

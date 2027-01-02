@@ -681,7 +681,7 @@ export default function TownView({
     ).map((item) => ({
       itemKey: item.key,
       leafId: item.leaf?.id ?? null,
-      mark: item.kind,
+      mark: item.kind === "result" ? ("needs" as const) : item.kind,
     }));
   /** The peeked agent's desk colour: its terminal's, shared across World. */
   const peekDeskColor = (agentKey: string) => {

@@ -86,8 +86,15 @@ export const cliVerbs = [
   }),
   cli("ask answer", { id: text, answer: text }, "reconcilable", [], true),
   cli("ask withdraw", {}, "reconcilable", [], true),
-  cli("result", { task: text, summary: text }),
-  cli("result ls", {}, "read"),
+  cli("result", { task: text, summary: text, to: Type.Optional(text) }),
+  cli(
+    "result ls",
+    {
+      owed: Type.Optional(Type.Boolean()),
+      received: Type.Optional(Type.Array(text, { maxItems: 10000 })),
+    },
+    "reconcilable",
+  ),
   cli("spawned-by", { parent: text }, "reconcilable", [], true),
   cli("group create", { kind: text, name: text }),
   cli("group add", { group: text, agent: text }, "reconcilable", [

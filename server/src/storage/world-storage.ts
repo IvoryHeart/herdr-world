@@ -201,6 +201,12 @@ export async function openWorldLedger(
       for (let i = 0; i < rows.length && excess > 0; ) {
         const row = rows[i]!;
         if (
+          (rows === next.results &&
+            next.results.some(
+              (result) =>
+                result.owed?.received_at === null &&
+                (result.id === row.id || result.owed.batch === row.id),
+            )) ||
           protectedIds.has(row.id) ||
           pinned(row.id) ||
           (rows === next.asks &&
@@ -234,6 +240,20 @@ export async function openWorldLedger(
     get: () => ({
       ...structuredClone(document),
       asks: document.asks.map(decoratedAsk),
+      results: document.results.map((row) => {
+        const result = structuredClone(row);
+        const wake =
+          row.owed &&
+          (byRecord.get(row.owed.batch) ?? []).find(
+            (entry) => entry.kind === "wake",
+          );
+        if (result.owed && wake)
+          result.owed.wake = {
+            state: wake.claimed ? "claimed" : wake.state,
+            ...(wake.evidence ? { reason: wake.evidence.reason } : {}),
+          };
+        return result;
+      }),
     }),
     ask: (id) => {
       const ask = document.asks.find((entry) => entry.id === id);

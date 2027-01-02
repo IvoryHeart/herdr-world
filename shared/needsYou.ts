@@ -16,6 +16,7 @@
  * - A stale or offline host places no question and has no blocked agent:
  *   World cannot tell what its agents do now (shared/agentStatus.ts).
  */
+import { resultNeedsYou, type WorldResult } from "./worldResults";
 import { agentActivityAt, agentListRecord } from "./agentMetadata";
 
 type Row = Record<string, unknown>;
@@ -58,6 +59,13 @@ export type NeedsYouAsk = {
 
 type WorldNeedsYouEntry =
   | {
+      kind: "result";
+      result: WorldResult;
+      at: number;
+      connection_id?: string;
+      pane_id?: string;
+    }
+  | {
       kind: "ask";
       ask_id: string;
       at: number;
@@ -80,6 +88,8 @@ export type WorldNeedsYou = {
   entries: WorldNeedsYouEntry[];
   /** Entries in all: the Needs you counter. */
   count: number;
+  /** Retained result wakes needing owner attention, counted on the service. */
+  result_count?: number;
   /** Per connection: its placed questions and its blocked agents. */
   by_connection: Record<string, { asks: number; blocked: number }>;
 };
@@ -157,6 +167,7 @@ export function needsYou(
   connections: readonly NeedsYouConnection[],
   fingerprint: SessionFingerprint,
   waitingSince: WaitingSince = () => null,
+  results: readonly WorldResult[] = [],
 ): WorldNeedsYou {
   const reads = new Map(
     connections
@@ -202,8 +213,21 @@ export function needsYou(
     }
   }
   blocked.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
+  const resultEntries = results.filter(resultNeedsYou);
+  entries.push(
+    ...resultEntries.map((result) => ({
+      kind: "result" as const,
+      result,
+      at: result.at,
+    })),
+  );
   entries.push(...blocked);
-  return { entries, count: entries.length, by_connection: byConnection };
+  return {
+    entries,
+    count: entries.length,
+    by_connection: byConnection,
+    ...(resultEntries.length ? { result_count: resultEntries.length } : {}),
+  };
 }
 
 /** The published pane key of a needs-you entry: its connection's own pane. */

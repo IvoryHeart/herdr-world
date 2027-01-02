@@ -7,6 +7,7 @@ import {
   herdrRecipient,
   isQuestionAsker,
   sameRecipient,
+  type AnswerRecipient,
 } from "./ask-delivery-types";
 import type { LedgerAsk, LedgerStore } from "./world-ledger";
 import type { createAskRecipients, RecipientResolution } from "./ask-recipient";
@@ -38,6 +39,15 @@ export function createAnswerDispatcher(deps: {
   scheduler: StoragePorts["scheduler"];
   changed(): void;
   log(message: string): void;
+  /** Another reference-only record delivery using the same native input boundary. */
+  delivery?: {
+    verb: string;
+    recipient(entry: EffectEntry): AnswerRecipient | null;
+    pending(entry: EffectEntry): boolean;
+    prompt(entry: EffectEntry): { text: string; pointer: boolean };
+    resolve(entry: EffectEntry): Promise<RecipientResolution>;
+    guard(entry: EffectEntry): boolean;
+  };
 }) {
   const bindings = new Map<string, RecipientResolution>();
   const sameAnswer = (entry: EffectEntry) => {
@@ -49,7 +59,18 @@ export function createAnswerDispatcher(deps: {
       ? ask
       : null;
   };
+  const recipientOf = (entry: EffectEntry) =>
+    deps.delivery
+      ? deps.delivery.recipient(entry)
+      : entry.intent?.condition.recipient;
+  const pending = (entry: EffectEntry) =>
+    deps.delivery ? deps.delivery.pending(entry) : !!sameAnswer(entry);
+  const promptOf = (entry: EffectEntry) =>
+    deps.delivery
+      ? deps.delivery.prompt(entry)
+      : answerPrompt(sameAnswer(entry)!);
   const actorAllowed = (entry: EffectEntry) => {
+    if (deps.delivery) return pending(entry) && deps.delivery.guard(entry);
     const ask = sameAnswer(entry),
       actor = entry.intent?.actor;
     return Boolean(
@@ -63,19 +84,20 @@ export function createAnswerDispatcher(deps: {
   };
   const driver: EffectDriver = {
     async authorize(entry) {
+      if (deps.delivery) return pending(entry) ? "allowed" : "refused";
       const ask = sameAnswer(entry);
       if (!ask || !entry.intent) return "refused";
       const result = await deps.recipients.authorize(entry.intent.actor, ask);
       return result === "pending" ? "wait" : result;
     },
-    preconditions: (entry) => (sameAnswer(entry) ? "allowed" : "refused"),
+    preconditions: (entry) => (pending(entry) ? "allowed" : "refused"),
     async resolve(entry) {
-      const binding = await deps.recipients.resolve(
-        entry.intent?.condition.recipient,
-      );
+      const binding = deps.delivery
+        ? await deps.delivery.resolve(entry)
+        : await deps.recipients.resolve(recipientOf(entry));
       bindings.set(entry.id, binding);
       if (binding.state !== "attached") return binding;
-      const fence = deps.recipients.fence(entry.intent?.condition.recipient);
+      const fence = deps.recipients.fence(recipientOf(entry));
       if (
         !fence ||
         fence.generation !== binding.lease.generation ||
@@ -104,15 +126,15 @@ export function createAnswerDispatcher(deps: {
           reason: resolution.reason,
         };
       const binding = bindings.get(entry.id)!;
-      const ask = sameAnswer(entry),
-        recipient = entry.intent?.condition.recipient;
+      const eligible = pending(entry),
+        recipient = recipientOf(entry);
       if (
         binding.state === "attached" &&
         binding.kind === "core" &&
-        ask &&
+        eligible &&
         recipient?.adapter === "herdr-core"
       ) {
-        const prompt = answerPrompt(ask);
+        const prompt = promptOf(entry);
         let marked = false;
         try {
           await binding.lease.send(
@@ -124,12 +146,23 @@ export function createAnswerDispatcher(deps: {
               return marked && context.guard() && binding.lease.isCurrent();
             },
             () => actorAllowed(entry) && context.guard(),
+            !!deps.delivery,
           );
           return {
             state: "delivered",
             receipt: { source: "herdr-core", pointer: prompt.pointer },
           };
         } catch (error) {
+          if (
+            deps.delivery &&
+            error instanceof CoreRpcError &&
+            ["blocked", "status_mismatch"].includes(error.kind ?? "")
+          )
+            return {
+              state: "wait",
+              reason: "Receiver is busy; wake waits for idle",
+              not_submitted: true,
+            };
           const admission = agentInputFailure(error);
           if (admission)
             return {
@@ -155,7 +188,7 @@ export function createAnswerDispatcher(deps: {
       if (
         binding.state !== "attached" ||
         binding.kind === "core" ||
-        !ask ||
+        !eligible ||
         !recipient ||
         !herdrRecipient(recipient)
       )
@@ -163,7 +196,7 @@ export function createAnswerDispatcher(deps: {
           state: "refused",
           reason: "Original answer binding is unavailable",
         };
-      const prompt = answerPrompt(ask);
+      const prompt = promptOf(entry);
       if (binding.core) {
         try {
           const result = await deliverCore(
@@ -172,6 +205,7 @@ export function createAnswerDispatcher(deps: {
             binding.token,
             { kind: "message", text: prompt.text },
             {
+              onlyIfIdle: !!deps.delivery,
               beforeSubmit: () => context.beforeSubmit(),
               guard: () => actorAllowed(entry) && context.guard(),
             },
@@ -255,9 +289,12 @@ export function createAnswerDispatcher(deps: {
   return createEffectRunner({
     ...deps,
     store: deps.effects(),
-    verb: ANSWER_DELIVERY_VERB.name,
+    verb: deps.delivery?.verb ?? ANSWER_DELIVERY_VERB.name,
     retryDelay: (attempt) => Math.min(60_000, attentionRetryDelay(attempt)),
-    driver: (verb) => (verb === ANSWER_DELIVERY_VERB.name ? driver : undefined),
+    driver: (verb) =>
+      verb === (deps.delivery?.verb ?? ANSWER_DELIVERY_VERB.name)
+        ? driver
+        : undefined,
     log: (error) => deps.log(`Answer delivery failed: ${String(error)}`),
   });
 }

@@ -26,6 +26,7 @@ const paneOf = (leaf: WorldLeafObject) => ({
 export function publishedNeedsYou({
   asks = [],
   blocked = [],
+  results = [],
 }: {
   asks?: readonly (readonly [
     askId: string,
@@ -33,11 +34,17 @@ export function publishedNeedsYou({
     on?: WorldLeafObject,
   ])[];
   blocked?: readonly WorldLeafObject[];
+  results?: readonly import("../../../../shared/worldResults").WorldResult[];
 }): WorldNeedsYou {
   const byConnection: Record<string, { asks: number; blocked: number }> = {};
   const counted = (id: string) =>
     (byConnection[id] ??= { asks: 0, blocked: 0 });
   const entries: WorldNeedsYou["entries"] = [
+    ...results.map((result) => ({
+      kind: "result" as const,
+      result,
+      at: result.at,
+    })),
     ...asks.map(([askId, at, on]) => {
       if (on) counted(on.connectionId).asks += 1;
       return {
@@ -52,7 +59,12 @@ export function publishedNeedsYou({
       return { kind: "blocked" as const, pane: paneOf(leaf) };
     }),
   ];
-  return { entries, count: entries.length, byConnection };
+  return {
+    entries,
+    count: entries.length,
+    byConnection,
+    ...(results.length ? { resultCount: results.length } : {}),
+  };
 }
 
 /** The service's session fingerprint (world-cli-actor.ts), hashed in the browser. */

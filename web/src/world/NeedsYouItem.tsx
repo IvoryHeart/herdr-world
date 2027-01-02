@@ -89,7 +89,9 @@ export function NeedsYouMessage({
   const kind =
     item.kind === "asks"
       ? "asks"
-      : agentMarkKind(item.kind === "needs" ? "blocked" : "done");
+      : item.kind === "result"
+        ? "needs"
+        : agentMarkKind(item.kind === "needs" ? "blocked" : "done");
   const cardId = useId();
   // Hovering the name shows the agent's card beside the item.
   const [card, setCard] = useState(false);
@@ -158,7 +160,7 @@ export function NeedsYouMessage({
     <article
       className={`needs-you-item is-${item.kind}${focused ? " is-focused" : ""}`}
       data-needs-you-item={item.key}
-      aria-label={`${fresh ? "New: " : ""}${who}: ${item.kind === "asks" ? "asks you" : item.kind === "needs" ? "needs you" : "done, not reviewed"}`}
+      aria-label={`${fresh ? "New: " : ""}${who}: ${item.kind === "asks" ? "asks you" : item.kind === "result" ? "result delivery needs you" : item.kind === "needs" ? "needs you" : "done, not reviewed"}`}
       {...(fresh && onOpened
         ? { onPointerDown: onOpened, onKeyDown: onOpened }
         : {})}
@@ -180,6 +182,21 @@ export function NeedsYouMessage({
           onAttach={onAttach}
           onDismiss={onDismiss}
         />
+      ) : item.kind === "result" ? (
+        <>
+          {head(null)}
+          <p>
+            {item.result.task}: {item.result.summary}
+          </p>
+          <p role="status">
+            {item.result.attention_reason ??
+              item.result.wake.reason ??
+              "Wake delivery needs your attention"}
+          </p>
+          <p>
+            <code>{item.result.id}</code> · {item.result.wake.state}
+          </p>
+        </>
       ) : item.leaf.viewOnly && !core ? (
         <NeedsYouViewOnly
           leaf={item.leaf}

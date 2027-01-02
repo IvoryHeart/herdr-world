@@ -37,7 +37,11 @@ const done = (id: string, at: number): NeedsYouItem => ({
   leaf: leaf(id, at),
 });
 const name = (item: NeedsYouItem) =>
-  item.kind === "asks" ? (item.ask.actor.name ?? "") : item.leaf.id;
+  item.kind === "asks"
+    ? (item.ask.actor.name ?? "")
+    : item.kind === "result"
+      ? item.result.receiver
+      : item.leaf.id;
 const merged = (id: string, finishedAt?: number): WorkItem =>
   ({
     key: `github:pr:example/repo#${id}`,

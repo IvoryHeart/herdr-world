@@ -203,6 +203,7 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
     beforeSubmit: () => Promise<boolean>,
     timeoutMs?: number,
     authorized?: () => boolean,
+    onlyIfIdle?: boolean,
   ): Promise<{ status: string | null; turn: number; started: boolean | null }>;
   label(fence: CoreFence, labels: Record<string, string>): Promise<void>;
   /**
@@ -875,6 +876,7 @@ export function createCoreConnectionRuntime(
         | { cancel: AbortSignal; timeoutMs?: number },
       timeoutMs?: number,
       authorized?: () => boolean,
+      onlyIfIdle?: boolean,
     ) => {
       if (typeof request !== "string")
         return write(
@@ -941,12 +943,13 @@ export function createCoreConnectionRuntime(
         }
       });
       try {
-        const result = await current.sendText(
-          fence.occupant.address,
-          text,
-          timeoutMs ?? 15_000,
-          cancel.signal,
-        );
+        const result = await current.sendText(fence.occupant.address, text, {
+          force: false,
+          wait: false,
+          timeoutMs: timeoutMs ?? 15_000,
+          cancel: cancel.signal,
+          onlyIfIdle,
+        });
         fence.check("publication");
         return result;
       } finally {

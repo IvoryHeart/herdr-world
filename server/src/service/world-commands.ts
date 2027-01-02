@@ -1,3 +1,4 @@
+import { worldResults } from "../../../shared/worldResults";
 import type { WorldShare } from "../../../shared/worldShares";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import { hostNames } from "../connections/hosts";
@@ -144,6 +145,7 @@ export function composeWorldPublication(
     agents?: Pick<ReturnType<typeof createAgentRecords>, "publish">;
     /** The open questions, World's own and its siblings' (`needs_you`). */
     asks?(): readonly NeedsYouAsk[];
+    results?(): readonly import("../world/world-ledger").LedgerResult[];
     /**
      * Desk's records and what the service's reads saw (server/src/world/
      * world-finishes.ts): the finished, unreviewed agents (`finished`,
@@ -348,7 +350,8 @@ export function composeWorldPublication(
         ...(usage_prices ? { usage_prices } : {}),
       };
     },
-    derive: (published, connections) => {
+    derive: (published, connections, agents) => {
+      const results = worldResults(deps.results?.() ?? [], agents);
       const grouping = profiles
         ? publishedHostGrouping(
             {
@@ -405,6 +408,7 @@ export function composeWorldPublication(
             ) ?? null)
           : null;
       return {
+        results,
         ...(grouping ? { host_grouping: grouping } : {}),
         // Who needs you, from the questions and the connections this
         // reply carries (shared/needsYou.ts).
@@ -415,6 +419,7 @@ export function composeWorldPublication(
                 connections,
                 askSessionFingerprint,
                 finishes ? waitingSinceOf(finishes.waiting) : undefined,
+                results,
               ),
             }
           : {}),

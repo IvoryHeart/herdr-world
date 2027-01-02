@@ -576,10 +576,14 @@ export function parseWorldArgs(
     }
     case "result": {
       if (sub === "ls") {
-        const { values } = parsed(rest, { task: { type: "string" } }, 0);
+        const { values } = parsed(
+          rest,
+          { task: { type: "string" }, owed: { type: "boolean" } },
+          0,
+        );
         return {
           command: "result ls",
-          params: { task: values.task },
+          params: { task: values.task, ...(values.owed ? { owed: true } : {}) },
           json: values.json as boolean,
         };
       }
@@ -589,6 +593,7 @@ export function parseWorldArgs(
           task: { type: "string" },
           pr: { type: "string" },
           status: { type: "string" },
+          to: { type: "string" },
         },
         1,
       );
@@ -599,6 +604,7 @@ export function parseWorldArgs(
           summary: need(positionals[0], "summary"),
           ...(values.pr !== undefined ? { pr: Number(values.pr) } : {}),
           ...(values.status ? { status: values.status } : {}),
+          ...(values.to ? { to: values.to } : {}),
         },
         json: values.json as boolean,
       };
@@ -897,6 +903,26 @@ export async function runWorldCommand(
         /* Retrieval already succeeded. */
       }
     }
+  }
+  if (
+    reply.ok &&
+    command === "result ls" &&
+    params.owed === true &&
+    reply.actor?.verified &&
+    Array.isArray(reply.result)
+  ) {
+    const received = reply.result.flatMap((row: { id?: unknown }) =>
+      typeof row?.id === "string" ? [row.id] : [],
+    );
+    for (let index = 0; index < received.length; index += 1000)
+      try {
+        await transport("result ls", {
+          ...params,
+          received: received.slice(index, index + 1000),
+        });
+      } catch {
+        /* A lost receipt keeps results unread and retrievable. */
+      }
   }
   return reply.ok ? EXIT_OK : (CODE_EXIT[reply.code ?? ""] ?? EXIT_FAILURE);
 }

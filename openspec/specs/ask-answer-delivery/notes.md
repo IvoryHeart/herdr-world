@@ -23,10 +23,39 @@
   `openPrivateUploadRoot`, the size limit and retention); shares copy into it
   through `server/src/features/shares/store.ts`.
 
+## Result wakes
+
+`herdr-world result --task ID "SUMMARY" --to AGENT` names a World agent ID or
+unique name. Without `--to`, the existing started-by stamp supplies the receiver;
+without either, the result stays an ordinary report. Only verified local callers
+can name receivers, and no agent can owe itself. `result ls --owed` retrieves only
+your unread results and marks exactly those received after successful stdout.
+Another reader or a broken pipe consumes nothing.
+
+World sends a fixed count and retrieval command, never the summary. Waiting new
+results share a batch. Herdr-core uses native idle and draft admission for every
+harness. Herdr TUI lacks checked draft preservation for this automatic input, so
+it uses Needs you with that reason. A gone, replaced, unavailable or uncertain
+receiver also retains its results there. If a receiver leaves after a wake was
+delivered, its unread result also reaches Needs you, preserving the native receipt.
+Possible sends never replay themselves;
+receiving results makes no wake. On World restart unsent authority is retired;
+possible sends stay uncertain and all unread results remain retrievable.
+
+Needs you shows the result, receiver, state and reason in Town, Desk and Board;
+`ls --json` carries the same published results. World owns the owed field and
+outbox; runtime observations own original occupancy and native input admission.
+
 **Code:**
 
 - `server/src/world/answer-foreground.test.ts`
 - `server/src/world/answer-dispatch.ts`
+- `server/src/world/result-delivery.ts`, `server/src/world/world-cli-results.ts`
+- `server/src/world/result-delivery.test.ts` (batching, receipt and admission), `server/src/world/result-recovery.test.ts` (restart and retention), `server/src/world/result-harnesses.test.ts` (every harness on both adapters), `server/src/world/testing/result-delivery-fixture.ts` (isolated storage and native runtime)
+- `shared/worldResults.ts`, `shared/needsYou.ts`, `web/src/world/worldNeedsYou.ts`
+- `server/src/storage/world-storage.ts`, `server/src/storage/world-writer.ts`, `server/src/storage/catalog.ts`
+- `server/src/service/world-commands.ts`, `server/src/world/world-cross-view.test.ts`
+- `web/src/world/NeedsYouItem.tsx`, `web/src/world/NeedsYouTab.tsx`
 - `server/src/adapters/agent-input.ts`
 - `server/src/adapters/agent-input.test.ts`
 - `server/src/adapters/herdr-runtime.ts`, `server/src/connections/runtime.ts`

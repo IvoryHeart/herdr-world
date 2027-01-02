@@ -51,3 +51,26 @@ sends remain direct and nonqueueable.
 See the [deployment and backup guidance](DEPLOYMENT.md#durable-questions-results-and-backups),
 [change design](../openspec/changes/ask-answer-delivery/design.md), and
 [verification contract](../verification/contracts/ask-answer-delivery.md).
+
+## Results owed to agents
+
+Use `herdr-world result --task TASK-42 "Finished and verified" --to AGENT`, where
+AGENT is the receiver's World agent ID or unique name from `herdr-world ls --json`.
+Omit `--to` to use the sender's existing started-by stamp. Only verified local
+callers can name receivers. A self-receiver is refused; an unaddressed result is
+kept without input. `herdr-world result ls --owed` reads your unread results and
+marks just the successfully printed records received. General listing does not
+consume anyone's results. A lost receipt leaves them retrievable.
+
+World wakes with only a fixed count and that command. New reports join one
+waiting batch, regardless of their summary text. Herdr-core uses its native
+idle/draft admission. The Herdr TUI adapter cannot safely preserve typed drafts
+for automatic wakes, so it retains results in Needs you with that reason. This
+limit applies to every harness; a transcript reader alone grants no input
+authority. Needs you also shows gone, replaced, offline and uncertain receivers.
+No uncertain wake automatically replays. World starts and chooses no work.
+
+Results and wake entries use the existing SQLite stores. Unread owed results,
+including a batch's anchor, never leave to make room at the 1,000-result limit.
+Receiving a result creates no wake. Restart preserves results and possible-send
+uncertainty; native runtime continuity after restart is not assumed.

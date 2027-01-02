@@ -283,6 +283,17 @@ export function openWorldWriter(
     ] as const) {
       for (const id of patch.remove) {
         if (
+          table === "results" &&
+          db
+            .query(
+              "SELECT 1 FROM results WHERE (id=? OR json_extract(body,'$.owed.batch')=?) AND json_extract(body,'$.owed.receiver') IS NOT NULL AND json_extract(body,'$.owed.received_at') IS NULL",
+            )
+            .get(id, id)
+        )
+          throw new Error(
+            "cannot remove an unread owed result or its batch anchor",
+          );
+        if (
           table === "asks" &&
           db
             .query("SELECT 1 FROM asks WHERE id=? AND resolved_at IS NULL")
@@ -429,6 +440,34 @@ export function openWorldWriter(
         )
           throw new Error(
             "Answer intent must reference its stored answer occurrence without copied text",
+          );
+      }
+      if (effect.kind === "wake") {
+        const row = db
+          .query("SELECT body FROM results WHERE id=?")
+          .get(effect.record_id) as { body: string } | null;
+        const result = row
+          ? (JSON.parse(
+              row.body,
+            ) as import("../world/world-ledger").LedgerResult)
+          : null;
+        const contract = effect.contract;
+        if (
+          !result?.owed ||
+          result.owed.received_at !== null ||
+          result.owed.batch !== effect.record_id ||
+          contract?.verb !== "world.result.wake" ||
+          contract.params.batch !== effect.record_id ||
+          contract.params.receiver !== result.owed.receiver ||
+          JSON.stringify(contract.preconditions.recipient) !==
+            JSON.stringify(result.owed.recipient) ||
+          Object.keys(contract.params).some(
+            (key) => !["receiver", "batch"].includes(key),
+          ) ||
+          effect.intent
+        )
+          throw new Error(
+            "Wake must reference its unread result receiver and batch without copied text",
           );
       }
       let state: AttentionState = effect.initial_claim

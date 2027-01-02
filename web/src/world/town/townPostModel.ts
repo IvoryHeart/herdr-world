@@ -43,9 +43,10 @@ export const TOWN_POST_EMPTY: TownPostCounts = {
 export function townPostCounts(
   items: readonly Pick<NeedsYouItem, "kind">[],
   outbox: number,
+  resultCount = 0,
 ): TownPostCounts {
-  const counts = { ...TOWN_POST_EMPTY, outbox };
-  for (const item of items) counts[item.kind] += 1;
+  const counts = { ...TOWN_POST_EMPTY, outbox: outbox + resultCount };
+  for (const item of items) if (item.kind !== "result") counts[item.kind] += 1;
   return counts;
 }
 

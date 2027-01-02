@@ -1,3 +1,9 @@
+import { withFolderLabels } from "./harness-folders";
+import {
+  withFinishedStatuses,
+  type WorldFinished,
+} from "../../../shared/worldFinished";
+import { hostAuthority } from "../../../shared/worldFacts";
 /** Bounded record selection and coverage counts for World snapshots. */
 import { nativeId } from "./snapshot-identity";
 import type {
@@ -13,6 +19,22 @@ import type { WorldRuntimeStatus } from "./runtime-registry";
 import { withNames } from "../../../shared/worldNames";
 import { agentStatus, withStatuses } from "../../../shared/agentStatus";
 import { leafAgentLabel } from "../../../shared/worldFacts";
+
+/** Finish the publication's connection rows once, before every consumer reads them. */
+export function publishedConnections(
+  connections: Parameters<typeof withFolderLabels>[0],
+  agents: Parameters<typeof withFolderLabels>[1],
+  harnesses: Parameters<typeof withFolderLabels>[2],
+  finished: WorldFinished | undefined,
+) {
+  return withFinishedStatuses(
+    withFolderLabels(connections, agents, harnesses),
+    finished,
+  ).map((connection) => ({
+    ...connection,
+    authority: hostAuthority(connection),
+  }));
+}
 
 /**
  * A read's rooms, tabs, panes and agents, every tab and pane named once from

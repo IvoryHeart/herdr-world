@@ -496,6 +496,7 @@ async function compose(
     ...watch.now.published,
     usage: () => worldUsage,
     asks: () => worldCli.openAsks(),
+    results: () => storage.ledger().get().results,
     finishes: {
       records: () => desk.service.registry.list().records,
       seen: finishes.finish,
