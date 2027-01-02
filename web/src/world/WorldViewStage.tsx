@@ -1,6 +1,7 @@
 import {
   type ComponentProps,
   type ComponentType,
+  type CSSProperties,
   memo,
   type ReactNode,
   Suspense,
@@ -49,6 +50,11 @@ export type WorldViewStageProps = {
   onOpenTerminal: Town["onOpenTerminal"] & Code["onOpenTerminal"];
   onNodeAnchorsChange: Town["onConversationNodeAnchorsChange"] &
     Board["onNodeAnchorsChange"];
+  /**
+   * Code sits beside the windows snapped to the stage's right edge: how
+   * many pixels they take (0 when they cover it).
+   */
+  codeBeside?: number;
 };
 
 function ViewLoading({
@@ -121,9 +127,18 @@ export const WorldViewStage = memo(function WorldViewStage({
   onOpenFiles,
   onOpenTerminal,
   onNodeAnchorsChange,
+  codeBeside = 0,
 }: WorldViewStageProps) {
   return (
-    <section className="world-view-stage" aria-label={`${view} view`}>
+    <section
+      className="world-view-stage"
+      aria-label={`${view} view`}
+      style={
+        view === "code" && codeBeside > 0
+          ? ({ "--world-code-beside": `${codeBeside}px` } as CSSProperties)
+          : undefined
+      }
+    >
       {!shown ? null : ViewHost ? (
         <DeskStage
           key={view}

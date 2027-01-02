@@ -1121,101 +1121,126 @@ describe("connection profile service", () => {
     service.stopSupervision();
   });
 
-  test("never gives up on a saved host: capped backoff until it comes back (#1869)", async () => {
-    const store = await persistedStore({
-      version: 2,
-      default_connection_id: "remote",
-      profiles: [ssh("remote", true)],
-    });
-    const bootstrap = loadConnectionProfileBootstrap({
-      store,
-      startupProfile: legacy,
-      explicitStartupOverride: false,
-    });
-    const manager = new ConnectionManager<FakeRuntime>("remote");
-    const created = new Map<string, FakeRuntime[]>();
-    const baseFactory = runtimeFactory(created);
-    const timers: Array<{
-      callback: () => void;
-      delayMs: number;
-      cancelled: boolean;
-    }> = [];
-    let now = 1_000_000;
-    let hostDown = true;
-    // The reported failure: the tunnel's local socket never appeared.
-    const transient = new SshTunnelError(
-      "ssh tunnel did not create local socket(s): /tmp/example.sock",
-      true,
-      "unreachable",
-      -1,
-    );
-    const service = new ConnectionProfileService({
-      manager,
-      store,
-      bootstrap,
-      createRuntime: (profile) => (context) => {
-        const runtime = baseFactory(profile)(context);
-        const start = runtime.startTransport.bind(runtime);
-        runtime.startTransport = async () => {
-          if (hostDown) throw transient;
-          await start();
-        };
-        return runtime;
-      },
-      retry: {
-        baseDelayMs: 100,
-        maxDelayMs: 200,
-        stableResetMs: 10_000,
-        random: () => 0,
-        now: () => now,
-        schedule: (callback, delayMs) => {
-          const timer = { callback, delayMs, cancelled: false };
-          timers.push(timer);
-          return { cancel: () => (timer.cancelled = true) };
-        },
-      },
-    });
-
-    await service.startConfigured();
-    const failures = 12;
-    for (let attempt = 1; attempt <= failures; attempt++) {
-      await waitUntil(() => timers.length === attempt);
-      const timer = timers[attempt - 1];
-      // Published: reconnecting, with when World tries again.
-      expect(manager.status("remote")).toMatchObject({
-        state: "reconnecting",
-        retry_at: now + timer.delayMs,
+  for (const failureKind of ["unreachable", "authentication"] as const)
+    test(`never gives up on a saved host: ${failureKind} backoff until recovery (#1869)`, async () => {
+      const store = await persistedStore({
+        version: 2,
+        default_connection_id: "remote",
+        profiles: [ssh("remote", true)],
       });
-      now += timer.delayMs;
-      timer.callback();
-    }
-    await waitUntil(() => timers.length === failures + 1);
-    expect(timers.map(({ delayMs }) => delayMs)).toEqual([
-      50,
-      ...Array.from({ length: failures }, () => 100),
-    ]);
+      const bootstrap = loadConnectionProfileBootstrap({
+        store,
+        startupProfile: legacy,
+        explicitStartupOverride: false,
+      });
+      const manager = new ConnectionManager<FakeRuntime>("remote");
+      const created = new Map<string, FakeRuntime[]>();
+      const baseFactory = runtimeFactory(created);
+      const timers: Array<{
+        callback: () => void;
+        delayMs: number;
+        cancelled: boolean;
+      }> = [];
+      let now = 1_000_000;
+      let hostDown = true;
+      // The reported failure: the tunnel's local socket never appeared.
+      const transient = new SshTunnelError(
+        failureKind === "authentication"
+          ? "SSH authentication failed"
+          : "ssh tunnel did not create local socket(s): /tmp/example.sock",
+        failureKind === "unreachable",
+        failureKind,
+        -1,
+      );
+      const service = new ConnectionProfileService({
+        manager,
+        store,
+        bootstrap,
+        createRuntime: (profile) => (context) => {
+          const runtime = baseFactory(profile)(context);
+          const start = runtime.startTransport.bind(runtime);
+          runtime.startTransport = async () => {
+            if (hostDown) throw transient;
+            await start();
+          };
+          return runtime;
+        },
+        retry: {
+          baseDelayMs: 100,
+          maxDelayMs: 200,
+          stableResetMs: 10_000,
+          random: () => 0,
+          now: () => now,
+          schedule: (callback, delayMs) => {
+            const timer = { callback, delayMs, cancelled: false };
+            timers.push(timer);
+            return { cancel: () => (timer.cancelled = true) };
+          },
+        },
+      });
 
-    // The host comes back: the next attempt connects without user action.
-    hostDown = false;
-    const last = timers.at(-1)!;
-    now += last.delayMs;
-    last.callback();
-    await waitUntil(() => manager.status("remote").state === "ready");
-    expect(manager.status("remote").retry_at).toBeUndefined();
-    expect(created.get("remote")).toHaveLength(failures + 2);
+      await service.startConfigured();
+      const failures = 12;
+      for (let attempt = 1; attempt <= failures; attempt++) {
+        await waitUntil(() => timers.length === attempt);
+        const timer = timers[attempt - 1];
+        // Published: reconnecting, with when World tries again.
+        expect(manager.status("remote")).toMatchObject({
+          state: "reconnecting",
+          retry_at: now + timer.delayMs,
+        });
+        now += timer.delayMs;
+        timer.callback();
+      }
+      await waitUntil(() => timers.length === failures + 1);
+      expect(timers.map(({ delayMs }) => delayMs)).toEqual(
+        failureKind === "authentication"
+          ? [
+              15_000,
+              30_000,
+              60_000,
+              120_000,
+              ...Array.from({ length: failures - 3 }, () => 150_000),
+            ]
+          : [50, ...Array.from({ length: failures }, () => 100)],
+      );
 
-    // Once it stays up, the backoff starts over.
-    const stable = timers.find(
-      ({ delayMs, cancelled }) => delayMs === 10_000 && !cancelled,
-    )!;
-    stable.callback();
-    const current = created.get("remote")!.at(-1)!;
-    current.context.reportError(transient, { reconnecting: true });
-    service.runtimeFailed("remote", transient);
-    await waitUntil(() => timers.at(-1)!.delayMs !== 10_000);
-    expect(timers.at(-1)!.delayMs).toBe(50);
-    service.stopSupervision();
-  });
+      if (failureKind === "authentication") {
+        const capped = timers.at(-1)!;
+        const before = created.get("remote")!.length;
+        await expect(service.connect("remote")).rejects.toThrow(
+          "SSH authentication failed",
+        );
+        expect(capped.cancelled).toBe(true);
+        expect(created.get("remote")!.length).toBe(before + 1);
+        expect(timers.at(-1)!.delayMs).toBe(15_000);
+      }
+
+      // The host comes back: the next attempt connects without user action.
+      hostDown = false;
+      const last = timers.at(-1)!;
+      now += last.delayMs;
+      last.callback();
+      await waitUntil(() => manager.status("remote").state === "ready");
+      expect(manager.status("remote").retry_at).toBeUndefined();
+      expect(created.get("remote")).toHaveLength(
+        failures + (failureKind === "authentication" ? 3 : 2),
+      );
+
+      // Once it stays up, the backoff starts over.
+      const stable = timers.find(
+        ({ delayMs, cancelled }) => delayMs === 10_000 && !cancelled,
+      )!;
+      if (failureKind === "unreachable") stable.callback();
+      const current = created.get("remote")!.at(-1)!;
+      current.context.reportError(transient, { reconnecting: true });
+      service.runtimeFailed("remote", transient);
+      await waitUntil(() => timers.at(-1)!.delayMs !== 10_000);
+      expect(timers.at(-1)!.delayMs).toBe(
+        failureKind === "authentication" ? 15_000 : 50,
+      );
+      service.stopSupervision();
+    });
 
   test("does not retry permanent SSH failures and disconnect cancels queued retry", async () => {
     const store = await persistedStore({
@@ -1252,9 +1277,9 @@ describe("connection profile service", () => {
     });
     await service.startConfigured();
     const permanent = new SshTunnelError(
-      "SSH authentication failed",
+      "SSH host-key verification failed",
       false,
-      "authentication",
+      "host-key",
       255,
     );
     expect(

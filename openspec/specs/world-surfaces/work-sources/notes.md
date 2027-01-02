@@ -11,6 +11,8 @@
 
 **Code:**
 
+- `server/src/utils/auth-retry.ts`, `server/src/sources/auth-retry.test.ts`: failed GitHub login reads back off with exponential jitter (30–60 seconds initially, up to five minutes), retaining the published not-connected guidance. **Refresh Sources** bypasses that wait and resets it; a successful read resets it too.
+
 - `server/src/workspace/pull-request.ts` and `server/src/sources/links.ts` use Git push metadata for the source branch. Issue numbers still use fetched repositories. `server/src/workspace/forge-environment.ts` and `server/src/sources/composition.ts` scope CLI credentials by host.
 
 - `shared/worldSources.ts`

@@ -23,6 +23,8 @@
   inherited World credentials); [kit recipe](../../../docs/isolated-runtimes.md) checks
   that only its generated TUI and core connections appear.
 
+- `server/src/connections/subscription-loop.ts`, `server/src/connections/profile-service.ts`, `server/src/utils/auth-retry.ts` and `server/src/connections/auth-retry.test.ts`: SSH subscription and saved-host authentication failures use exponential jitter (15–30 seconds initially, up to five minutes). Network failures retain the two-second interval. Success or Reconnect resets authentication pacing; stopping cancels the pending retry. Network-address changes wake network retries only. Host-key failures still require operator correction.
+
 - `server/src/connections/network-retry.ts` wakes scheduled SSH retries on external address changes. Disconnect cancels the wait. `server/src/terminal/ssh-sessions.ts` retries refused reads only, and `server/src/terminal/ssh-master.ts` drains a repeatedly refused master.
 - `server/src/agent/session-stat-batch.ts` batches concurrent Unix transcript checks within one runtime reader. Windows keeps its native text reader.
 
