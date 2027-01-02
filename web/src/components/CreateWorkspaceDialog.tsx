@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { useEffectCallback } from "../useEffectCallback";
 import {
   useCreationProgress,
@@ -70,7 +71,9 @@ export function CreateWorkspaceDialog({
     runtimeGeneration: number;
   } | null>(null);
   const hosts = useStoreSelector(worldHosts);
-  const ready = hosts.filter((host) => host.state === "ready");
+  const ready = hosts.filter(
+    (host) => host.state === "ready" && runtimeHas(host.runtime, "start"),
+  );
   const destinationSource = useRef({ ready, inherited, initialDestination });
   destinationSource.current = { ready, inherited, initialDestination };
   const current: WorldHost | null =
@@ -81,7 +84,8 @@ export function CreateWorkspaceDialog({
           host.generation === destination.runtimeGeneration,
       )) ||
     null;
-  const inCore = current?.runtime === "herdr-core";
+  const inCore =
+    current !== null && runtimeHas(current.runtime, "sharedLayout");
   const createReason = useStoreSelector((state) =>
     !current
       ? "Choose a current destination host."

@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { harnessTabName } from "../../../shared/harnessLabels";
 import {
   Copy,
@@ -269,7 +270,7 @@ export function AgentLauncherDialog({
       setOutcome(
         retainedOutcome(
           target,
-          target.runtime === "herdr-core"
+          runtimeHas(target.runtime, "sharedLayout")
             ? { status: result.status, message: result.message }
             : result,
         ),
@@ -297,7 +298,7 @@ export function AgentLauncherDialog({
     setOutcome(null);
     setError(null);
     try {
-      if (target.runtime === "herdr-core") {
+      if (runtimeHas(target.runtime, "sharedLayout")) {
         // A plain shell: in World's room, not placed in Herdr's apps.
         const { created } = await createThroughWorld(target, {
           kind: "tab",

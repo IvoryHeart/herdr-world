@@ -1,3 +1,4 @@
+import { registeredRuntime } from "../../../shared/runtimeAbilities";
 import type { Database } from "bun:sqlite";
 import {
   APARTMENT_LIMITS,
@@ -161,8 +162,7 @@ export function parseApartmentMoveIn(value: unknown): ApartmentMoveIn {
   const terminalId =
     text(value.terminal_id, "terminal", APARTMENT_LIMITS.label) ??
     fail("terminal");
-  if (value.runtime !== "herdr" && value.runtime !== "herdr-core")
-    return fail("runtime");
+  if (!registeredRuntime(value.runtime)) return fail("runtime");
   if (!APARTMENT_MOVE_OUTS.includes(value.move_out as never))
     return fail("move_out");
   const links = Array.isArray(value.links) ? value.links : [];
@@ -438,7 +438,7 @@ function listedResident(row: ListedRow): ApartmentResident | null {
       connection_id: entry.connection_id,
       // Its host's label is the service's to show (WorldApartments.list).
       connection_label: entry.connection_id,
-      runtime: seat?.adapter === "herdr-core" ? "herdr-core" : "herdr",
+      runtime: seat?.adapter ?? "herdr",
       terminal_id: seat?.native_id ?? `session:${session ?? row.agent}`,
       first_seen_at: first,
       moved_out_at: Math.max(first, last),

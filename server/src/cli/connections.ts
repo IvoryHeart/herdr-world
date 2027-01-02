@@ -1,3 +1,4 @@
+import { isTmuxProfile } from "../connections/profiles";
 import {
   type ManagedConnectionProfile,
   type StartupLocalProfile,
@@ -537,6 +538,13 @@ export function createConnectionsCommand(
             selected.map(async (profile) => {
               // Without ids, a saved herdr-core connection is skipped, not
               // failed. Name it to check its endpoint and hello (#1919).
+              if (isTmuxProfile(profile))
+                return {
+                  id: profile.id,
+                  ok: true,
+                  skipped:
+                    "tmux is read-only; its saved opt-in is managed in Connections",
+                };
               if (!positionals.length && isCoreProfile(profile))
                 return {
                   id: profile.id,

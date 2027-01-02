@@ -76,7 +76,27 @@ export type CoreConnectionProfile = {
 
 export type TuiConnectionProfile =
   LocalConnectionProfile | SshConnectionProfile;
-export type ConnectionProfile = TuiConnectionProfile | CoreConnectionProfile;
+/** Presence is saved but observing private shells requires explicit opt-in. */
+export type TmuxConnectionProfile = {
+  id: string;
+  label: string;
+  type: "local" | "ssh";
+  runtime: "tmux";
+  ssh_destination?: string;
+  remote_platform?: never;
+  /** Empty selects tmux's default socket; never creates a server. */
+  tmux_socket_path: string;
+  enabled: boolean;
+  auto_connect: boolean;
+};
+export type ConnectionProfile =
+  TuiConnectionProfile | CoreConnectionProfile | TmuxConnectionProfile;
+
+export function isTmuxProfile(
+  profile: object,
+): profile is TmuxConnectionProfile {
+  return (profile as { runtime?: unknown }).runtime === "tmux";
+}
 
 export function isCoreProfile(
   profile: object | null | undefined,
@@ -90,6 +110,18 @@ export function isCoreProfile(
 export function connectionRecoveryFingerprint(
   profile: ConnectionProfile,
 ): string {
+  if (isTmuxProfile(profile))
+    return createHash("sha256")
+      .update(
+        JSON.stringify([
+          profile.runtime,
+          profile.type,
+          profile.ssh_destination ?? "",
+          profile.tmux_socket_path,
+          profile.enabled,
+        ]),
+      )
+      .digest("hex");
   if (isCoreProfile(profile))
     return createHash("sha256")
       .update(
@@ -474,6 +506,54 @@ export function validateConnectionProfile(
   platform: string = process.platform,
 ): ConnectionProfile {
   assertPlainObject(value, "connection profile");
+  if (value.runtime === "tmux") {
+    const ssh = value.type === "ssh";
+    if (!ssh && value.type !== "local")
+      throw new Error("invalid connection profile type");
+    assertExactKeys(
+      value,
+      [
+        "id",
+        "label",
+        "type",
+        "runtime",
+        "tmux_socket_path",
+        "enabled",
+        "auto_connect",
+        ...(ssh ? ["ssh_destination"] : []),
+      ],
+      "connection profile",
+    );
+    const id = validateConnectionId(value.id);
+    if (id === STARTUP_DEFAULT_CONNECTION_ID)
+      throw new Error("reserved connection ID");
+    if (
+      typeof value.enabled !== "boolean" ||
+      typeof value.auto_connect !== "boolean"
+    )
+      throw new Error("enabled and auto_connect must be booleans");
+    if (value.type === "local" && platform === "win32")
+      throw new Error("tmux requires a Unix host");
+    return {
+      id,
+      label: validateLabel(value.label),
+      type: ssh ? "ssh" : "local",
+      runtime: "tmux",
+      ...(ssh
+        ? { ssh_destination: validateSshDestination(value.ssh_destination) }
+        : {}),
+      tmux_socket_path:
+        value.tmux_socket_path === ""
+          ? ""
+          : validateSocketPath(
+              value.tmux_socket_path,
+              "tmux_socket_path",
+              "linux",
+            ),
+      enabled: value.enabled,
+      auto_connect: value.auto_connect,
+    };
+  }
   if (value.runtime === "herdr-core")
     return validateCoreConnectionProfile(value, platform);
   if (value.runtime === "herdr") {
@@ -860,6 +940,7 @@ export function publicConnectionProfile(
   profile: ConnectionProfile,
   readOnly = false,
 ): PublicConnectionProfile {
+  if (isTmuxProfile(profile)) return { ...profile, read_only: readOnly };
   if (isCoreProfile(profile))
     return {
       id: profile.id,

@@ -1,4 +1,8 @@
 import {
+  runtimeDescriptor,
+  runtimeHas,
+} from "../../../shared/runtimeAbilities";
+import {
   type IntegrationEntry,
   type IntegrationSetting,
   type IntegrationsSnapshot,
@@ -21,7 +25,7 @@ import type { OfficeObservabilityConfiguration } from "../world/observability";
 export type RuntimeInput = {
   id: string;
   label: string;
-  runtime: "herdr" | "herdr-core";
+  runtime: string;
   state: ConnectionState;
   generation: number;
   transport: "local" | "ssh";
@@ -49,11 +53,6 @@ export type IntegrationsInputs = {
 
 export { sourceEntry };
 
-const RUNTIME_LABELS = {
-  herdr: "Herdr",
-  "herdr-core": "herdr-core",
-} as const;
-
 /** @internal */
 export function runtimeEntry(input: RuntimeInput): IntegrationEntry {
   const settings: IntegrationSetting[] = [
@@ -77,9 +76,13 @@ export function runtimeEntry(input: RuntimeInput): IntegrationEntry {
     kind: "runtime",
     type: input.runtime,
     label: input.label,
-    provides: ["terminals", "agents", "files"],
+    provides: [
+      "terminals",
+      "agents",
+      ...(runtimeHas(input.runtime, "hostFiles") ? ["files" as const] : []),
+    ],
     state,
-    detail: `${RUNTIME_LABELS[input.runtime]} · ${detail}`,
+    detail: `${runtimeDescriptor(input.runtime)?.label ?? input.runtime} · ${detail}`,
     settings,
     control: "connection",
     connection: {

@@ -23,6 +23,7 @@ async function dispatchConnectionsRpc(
           default_connection_id: connectionManager.defaultId(),
           connections: connectionProfiles.list(),
           core_connections: connectionProfiles.coreList(),
+          runtime_connections: connectionProfiles.runtimeList(),
           hosts: connectionProfiles.hosts.list(),
         },
       },
@@ -33,7 +34,18 @@ async function dispatchConnectionsRpc(
   if (method.startsWith("connections.")) {
     try {
       let result: unknown;
-      if (method === "connections.add_host") {
+      if (method === "connections.runtime_fixture") {
+        if (!rpc.services.runtimeFixture)
+          throw new Error("Runtime fixture unavailable");
+        result = await rpc.services.runtimeFixture(
+          String(params?.action ?? ""),
+        );
+      } else if (method === "connections.runtime_enabled") {
+        result = await connectionProfiles.enableRuntime(
+          params?.id,
+          params?.enabled,
+        );
+      } else if (method === "connections.add_host") {
         result = await connectionProfiles.hosts.add(params?.host ?? params);
       } else if (
         method === "connections.discover_host" ||

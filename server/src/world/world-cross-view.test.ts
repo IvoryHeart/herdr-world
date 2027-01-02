@@ -8098,3 +8098,204 @@ test("usage prices: City hall, Settings and the CLI's usage say World's one pric
   await book.close();
   rmSync(pricesDir, { recursive: true, force: true });
 });
+
+test("tmux screen-only desks share one publication in Town, Board, Desk and two browsers", async () => {
+  const { createTmuxRuntime } = await import("../tmux/runtime");
+  const { ConnectionManager } = await import("../connections/manager");
+  const { worldRuntimeRegistry } = await import("./runtime-registry");
+  const { runtimeDescriptor } = await import(
+    "../../../shared/runtimeAbilities"
+  );
+  const { inspectorAdmits } = await import(
+    "../../../web/src/world/worldObject"
+  );
+  const { worldIntentViews, focusWorldNode } = await import(
+    "../../../web/src/world/worldInspectorSelection"
+  );
+  const { operationalAgents } = await import("../../../web/src/world/handoffs");
+  const { worldLs } = await import("./world-cli-ls");
+  const manager = new ConnectionManager<ReturnType<typeof createTmuxRuntime>>(
+    "watch",
+  );
+  const text =
+    ["codex", "claude", "bash"]
+      .map((command, index) =>
+        [
+          "$0",
+          "Agents",
+          `@${index}`,
+          command,
+          `%${index}`,
+          `${index + 2}`,
+          command,
+          "/fixture",
+          "80",
+          "24",
+          "",
+          "10",
+          "100",
+          "/run/tmux-fixture/socket",
+          "3.4",
+          `/dev/pts/fixture-${index}`,
+        ].join("\x1f"),
+      )
+      .join("\n") + "\n";
+  manager.register({
+    identity: { id: "watch", label: "Remote tmux", source: "ssh-profile" },
+    createRuntime: (context) =>
+      createTmuxRuntime({
+        profile: {
+          id: "watch",
+          label: "Remote tmux",
+          runtime: "tmux",
+          type: "ssh",
+          ssh_destination: "fixture.example",
+          enabled: true,
+          auto_connect: true,
+          tmux_socket_path: "",
+        },
+        context,
+        scheduler: { schedule: () => ({ cancel() {} }) },
+        changed() {},
+        failed() {},
+        run: async (argv) =>
+          argv[0] === "ssh" && argv.at(-1)?.includes("ps")
+            ? ["codex", "claude", "bash"]
+                .map(
+                  (command, index) =>
+                    `${index + 2} ${index + 2} ${index + 2} pts/fixture-${index} Fri Jan 1 00:00:00 2027 ${command}`,
+                )
+                .join("\n")
+            : text,
+      }),
+  });
+  const registry = worldRuntimeRegistry([
+    { descriptor: runtimeDescriptor("tmux")!, manager },
+  ]);
+  const snapshots = new WorldSnapshotService(registry, () => 1000);
+  try {
+    await manager.start("watch");
+    const first = browser(() => snapshots.snapshot()),
+      second = browser(() => snapshots.snapshot());
+    await Promise.all([first.refresh(), second.refresh()]);
+    const published = await snapshots.snapshot();
+    const cli = worldLs(published);
+    const cliConnections = Array.isArray(cli) ? cli : cli.connections;
+    expect(cliConnections[0]).toHaveProperty("runtime", "tmux");
+    expect(cliConnections[0]).toHaveProperty("support.level", "Read");
+    for (const replica of [first, second]) {
+      const world = readWorldObject(replica.get().connections);
+      expect(world.spaces.map((space) => space.label)).toEqual(["Agents"]);
+      expect(world.leaves.map((leaf) => leaf.kind)).toEqual([
+        "agent",
+        "agent",
+        "terminal",
+      ]);
+      expect(operationalAgents(world)).toHaveLength(2);
+      expect(projectWorldOffice(world, 0).coverage.observedAgents).toBe(2);
+      const board = projectBoard(world);
+      expect(board.tabs).toHaveLength(3);
+      expect(board.hosts[0]?.stale).toBe(false);
+      expect(board.tabs.every((tab) => !tab.stale)).toBe(true);
+      for (const leaf of world.leaves) {
+        expect(leaf.status).toBe("unknown");
+        expect(leaf.pane.facts?.state_reason).toContain("OSC 7501");
+        expect(leaf.viewOnly).toBe("Watching only");
+        expect(leaf.coreControl).toBeUndefined();
+        expect(inspectorAdmits(leaf)).toBe(true);
+        expect(worldIntentViews(leaf)).toEqual(["terminal"]);
+        expect(Object.values(leaf.capabilities).some(Boolean)).toBe(false);
+        await focusWorldNode(leaf, {
+          get: () => {
+            throw new Error("read-only opening must not focus a runtime");
+          },
+        } as never);
+      }
+    }
+    await manager.stop("watch");
+    await first.refresh();
+    const stale = readWorldObject(first.get().connections);
+    expect(stale.leaves).toHaveLength(3);
+    expect(
+      stale.leaves.every(
+        (leaf) => leaf.stale && !inspectorAdmits(leaf) && !leaf.screen,
+      ),
+    ).toBe(true);
+  } finally {
+    await manager.stopAll();
+  }
+});
+
+test("a verified nested tmux conversation is one agent and one linked plain terminal in every browser", async () => {
+  const { nestedFixture } = await import("../tmux/testing/source-matching");
+  const { coalesceNestedTmux } = await import("../tmux/source-matching");
+  const { hostAuthority } = await import("../../../shared/worldFacts");
+  const { worldDeskForId } = await import("../../../web/src/world/worldObject");
+  const { needsYou } = await import("../../../shared/needsYou");
+  const { runtimeHas } = await import("../../../shared/runtimeAbilities");
+  const ask = {
+    id: "nested-question",
+    at: 1000,
+    question: "Which option?",
+    options: ["First", "Second"],
+    owner_only: false,
+    actor: {
+      label: "Sample agent",
+      verified: true,
+      connection_id: "outer",
+      connection_generation: 1,
+      pane_id: "outer",
+      terminal_id: "outer",
+    },
+  };
+  const f = nestedFixture();
+  const result = coalesceNestedTmux(f.agents, f.connections, {
+    sameHost: () => true,
+    claim: (id) => f.claims[id] ?? null,
+  });
+  const connections = result.connections.map((connection) => ({
+    ...connection,
+    authority: hostAuthority(connection),
+  }));
+  const reply = {
+    revision: 1,
+    observed_at: 1000,
+    connections,
+    agents: result.agents,
+    needs_you: needsYou([ask], connections, () => undefined),
+  };
+  const first = browser(async () => reply),
+    second = browser(async () => reply);
+  await Promise.all([first.refresh(), second.refresh()]);
+  for (const replica of [first, second]) {
+    const world = readWorldObject(replica.get().connections);
+    expect(world.leaves.filter((leaf) => leaf.kind === "agent")).toHaveLength(
+      1,
+    );
+    const outer = world.leaves.find((leaf) => leaf.connectionId === "outer")!;
+    expect(outer.kind).toBe("terminal");
+    expect(outer.actionable).toBe(true);
+    expect(outer.viewOnly).toBeUndefined();
+    expect(outer.linkedDesk).toEqual({
+      connection_id: "inner",
+      terminal_id: "inner",
+    });
+    expect(outer.capabilities.openTerminal).toBe(true);
+    expect(outer.capabilities.files).toBe(true);
+    expect(outer.capabilities.changes).toBe(true);
+    expect(worldDeskForId(world, outer.id)).toBe(outer);
+    const needs = replica.get().needsYou!;
+    expect(needs.count).toBe(1);
+    expect(needs.byConnection).toEqual({ outer: { asks: 1, blocked: 0 } });
+    const items = needsYouItems(world, [ask], () => false, needs);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.leaf).toBe(outer);
+    expect(runtimeHas(outer.support ?? outer.runtime, "answer")).toBe(true);
+    expect(
+      projectBoard(world)
+        .tabs.flatMap((tab) => tab.panes)
+        .filter((pane) => pane.isAgent),
+    ).toHaveLength(1);
+    expect(projectWorldOffice(world, 0).coverage.observedAgents).toBe(1);
+  }
+});

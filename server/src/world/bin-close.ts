@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { BinEntry, BinOutcome } from "../../../shared/bin";
 import { createEffectRunner, type EffectDriver } from "../effects/runner";
 import type { EffectEntry, EffectStore } from "../effects/types";
@@ -632,7 +633,7 @@ export function createBinCloser(deps: {
           await deps.ledger().update(
             () => {},
             entries.map((entry) =>
-              entry.runtime === "herdr-core"
+              runtimeHas(entry.runtime, "terminalSeat")
                 ? binCoreCloseEffect(entry, deps.incarnation)
                 : binCloseEffect(entry, deps.incarnation),
             ),
@@ -654,7 +655,7 @@ export function createBinCloser(deps: {
           for (const entry of entries)
             void runner(
               entry.connection_id,
-              entry.runtime === "herdr-core"
+              runtimeHas(entry.runtime, "terminalSeat")
                 ? BIN_CORE_CLOSE_VERB
                 : BIN_CLOSE_VERB,
             )?.wake();

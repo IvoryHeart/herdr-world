@@ -52,3 +52,14 @@ commands and results.
 
 
 Accepted bounded lifecycle/consumer mapping: [review 5516249164](https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5516249164). Mandatory consumer and platform tests remain required; Final implementation/gate/resource acceptance is recorded in [review 5517420140](https://github.com/IvoryHeart/herdr-world/pull/188#pullrequestreview-5517420140); accepted PR #188 merged as `481ca1e8`. Mandatory consumers and excluded claims remain binding.
+
+
+## tmux provider consumer (#2045)
+
+The third registered provider instantiates the same independent ConnectionManager.
+`server/src/tmux/runtime.test.ts` covers retired leases, stale cached topology and
+restart generations; `connections.test.ts` covers disabled discovery, opt-in and
+unchanged saved siblings. `native.test.ts` uses one private socket and proves no
+autostart, another viewer's unchanged size, capture and restart/refusal on Linux
+tmux 3.4. These extend actual-provider evidence without extending the two-owner
+model domain or claiming native SSH/macOS coverage. Full verification is PR CI.

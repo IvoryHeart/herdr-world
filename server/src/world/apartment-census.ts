@@ -151,7 +151,7 @@ export function foundResident(
   host: {
     connection_id: string;
     label: string;
-    runtime: "herdr" | "herdr-core";
+    runtime: string;
   },
 ): ApartmentMoveIn {
   return {
@@ -192,7 +192,7 @@ type CensusDeps = {
   files(connectionId: string): AgentSessionFileAccess | null;
   host(connectionId: string): {
     label: string;
-    runtime: "herdr" | "herdr-core";
+    runtime: string;
   };
   /** Current residents. */
   residents(): readonly ApartmentResident[];

@@ -16,6 +16,7 @@ import {
   terminalKey,
 } from "./coreTerminalKeys";
 import type { WorldObjectNode } from "./worldObject";
+import { RuntimeScreen } from "./RuntimeScreen";
 // The "not live now" notice is drawn here, before any watch loads.
 import "./coreWatch.css";
 
@@ -99,6 +100,15 @@ export function coreInspectorTerminal(
   },
 ): ReactNode | undefined {
   if (node?.kind !== "agent" && node?.kind !== "terminal") return;
+  if (node.screen)
+    return (
+      <RuntimeScreen
+        connectionId={node.connectionId}
+        generation={node.generation}
+        screen={node.screen}
+        active={view.shown && view.selected}
+      />
+    );
   if (!node.coreControl) return;
   if (!node.watch || node.stale)
     return (

@@ -30,7 +30,7 @@ export type BoardHost = {
   generation: number;
   label: string;
   /** herdr-core, or absent for Herdr (TUI). */
-  runtime?: "herdr-core";
+  runtime?: string;
   stale: boolean;
   workspaceKeys: string[];
 };
@@ -147,14 +147,12 @@ function projectHost(host: WorldHostObject): HostProjection {
       connectionId: host.connectionId,
       generation: host.generation,
       label: host.label,
-      ...(host.connection.runtime === "herdr-core"
-        ? { runtime: "herdr-core" as const }
-        : {}),
+      ...(host.connection.runtime ? { runtime: host.connection.runtime } : {}),
       connectionState: host.connection.state,
       // Stale only when the host isn't live. A healthy herdr-core host is
       // not TUI-actionable but World controls it (coreControl, world.core.*);
       // TUI-only actions check each workspace's and tab's own `actionable`.
-      stale: host.stale || !(host.actionable || host.coreControl === true),
+      stale: host.stale || !(host.actionable || host.viewOnly !== undefined),
       workspaceKeys: [],
     };
     const workspaceIds = new Set(host.spaces.map((space) => space.nativeId));

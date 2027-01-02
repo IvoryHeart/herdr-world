@@ -1,5 +1,6 @@
 export { worldObjectWithWatches } from "./worldWatches";
 import { compareWorldOrder } from "../../../shared/hostGrouping";
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { roomInputCache } from "./worldRoomCache";
 import { boundedLabel } from "./worldText";
 import type { Pane, Workspace } from "../types";
@@ -76,6 +77,8 @@ type WorldObjectBase = {
    * never through the TUI paths `actionable` admits.
    */
   coreControl?: true;
+  screen?: { pane: string; occupant: string };
+  linkedDesk?: { connection_id: string; terminal_id: string };
   /**
    * On a host that is not connected: its published connection state (when
    * World tries again, why it is down, whether Reconnect can try it now),
@@ -83,6 +86,7 @@ type WorldObjectBase = {
    */
   hostAuthority?: WorldHostAuthority;
   capabilities: WorldActionCapabilities;
+  support?: import("../../../shared/runtimeAbilities").RuntimeDescriptor;
 };
 
 /**
@@ -114,9 +118,14 @@ export function inspectorAdmits(node: {
   viewOnly?: string;
   coreControl?: true;
   watch?: unknown;
+  screen?: unknown;
   capabilities: Pick<WorldActionCapabilities, "files" | "changes">;
 }): boolean {
-  return node.actionable || isCoreResourceNode(node);
+  return (
+    node.actionable ||
+    (!node.stale && node.screen !== undefined) ||
+    isCoreResourceNode(node)
+  );
 }
 
 /** Live in the view: current, whether or not World can control it. */
@@ -152,7 +161,7 @@ export type WorldLeafObject = WorldObjectBase & {
   /** Its one name, as World publishes it (shared/worldNames.ts). */
   name: string;
   /** Set for an agent herdr-core runs; absent on the TUI (herdr). */
-  runtime?: "herdr-core";
+  runtime?: string;
   pane: Pane;
   workspaceId: string;
   tabId: string;
@@ -525,12 +534,17 @@ function* constructHost(
   const operational = live && !viewOnly;
   const stale = connection.stale || !live;
   const shared = {
+    ...(connection.support ? { support: connection.support } : {}),
     connectionId: connection.connectionId,
     hostState: connectionHostState,
     selectedHost,
     stale,
     actionable: operational,
-    ...(viewOnly ? { viewOnly, coreControl: true as const } : {}),
+    ...(viewOnly ? { viewOnly } : {}),
+    ...(live &&
+    runtimeHas(connection.support ?? connection.runtime, "terminalSeat")
+      ? { coreControl: true as const }
+      : {}),
     ...(live ? {} : { hostAuthority: authority }),
   };
   const observedGeneration =
@@ -630,6 +644,8 @@ function* constructHost(
         generation: observedGeneration,
         label: facts.title,
         hostLabel,
+        ...(facts.screen && !stale ? { screen: facts.screen } : {}),
+
         ...(viewOnly && !connection.stale && facts.watch_address
           ? {
               watch: {
@@ -639,10 +655,13 @@ function* constructHost(
               },
             }
           : {}),
-        ...(connection.runtime === "herdr-core"
-          ? { runtime: "herdr-core" as const }
-          : {}),
+        ...(connection.runtime ? { runtime: connection.runtime } : {}),
         capabilities: capabilitiesOf(authority, facts.kind, selectedHost),
+        ...(facts.linked_desk
+          ? {
+              linkedDesk: facts.linked_desk,
+            }
+          : {}),
         pane,
         workspaceId: pane.workspace_id,
         tabId: pane.tab_id,
@@ -719,6 +738,10 @@ function* constructHost(
     coverage: observedCoverage(connection),
   };
 }
+
+/** Open this resource through its own runtime; a nested desk link is informational. */
+export const worldDeskForId = (world: WorldObject, id: string) =>
+  world.nodeById.get(id);
 
 export function readWorldObject(
   connections: readonly WorldRuntimeConnection[],

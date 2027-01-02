@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { useCallback, useSyncExternalStore } from "react";
 import type { Pane } from "../types";
 import type { WorldAgentStatus } from "../../../shared/agentStatus";
@@ -24,7 +25,10 @@ export function useCoreRuntimeConnection(
       .connections.find(
         (connection) =>
           connection.connectionId === connectionId &&
-          connection.runtime === "herdr-core",
+          !runtimeHas(
+            connection.support ?? connection.runtime,
+            "focusedTopology",
+          ),
       ) ?? null;
   return useSyncExternalStore(worldRuntimeStore.subscribe, select, select);
 }

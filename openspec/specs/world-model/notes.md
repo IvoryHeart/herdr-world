@@ -62,6 +62,9 @@
 
 **Code:**
 
+- `shared/runtimeAbilities.ts`, `shared/runtimeDesks.ts`, `shared/worldFacts.ts`: service-published runtime support, optional desk resources, tmux screen/occupant, source-state reason and exact nested `linked_desk` facts. `server/src/tmux/source-matching.ts` qualifies same-host exact conversation and native client/process ownership; `server/src/service/world-agents.ts` publishes one agent/count and leaves a plain outer terminal with its own controls and an informational link. `shared/needsYou.ts` keeps each question on its original qualified seat while suppressing duplicate inner attention. `web/src/world/worldObject.ts` displays these facts; `web/src/world/useWorldInspectorController.ts` opens each terminal through its own runtime. Cross-view cases include two browser replicas, Town, Board, Desk, CLI and stale resources. No view infers nesting or stores another copy.
+
+
 - `shared/hostHarnesses.ts`, `server/src/agent/host-harnesses.ts` and `server/src/world/harness-watch.ts` publish the folders with the harness. `server/src/cli/world.ts`, `web/src/world/ProfileEditor.tsx` and `web/src/world/town/TownUniversityCards.tsx` show skill and server labels from these rows. `server/src/world/world-cross-view.test.ts` checks publication.
 - `server/src/agent/session-census-files.ts`, `server/src/agent/session-resolver.ts`, `server/src/agent/session-file-access.ts`, `server/src/agent/runtime-session-files.ts`, `server/src/agent/codex-session-watch.ts`, `server/src/agent/agent-sessions.ts`, `server/src/herdr-core/agent-sessions.ts`, `server/src/agent/claude-process-session.ts`, `server/src/agent/process-file-evidence.ts`, `server/src/agent/process-transcript.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/grok-session.ts`, `server/src/agent/muse-session.ts` and `server/src/connections/agent-tab-title.ts` consume the registry's session roots. `scripts/chat-conformance.ts` checks the same roots.
 

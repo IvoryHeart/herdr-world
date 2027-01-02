@@ -1,3 +1,4 @@
+import { publishedDesks } from "../../../shared/runtimeDesks";
 import { publishedStatus } from "../../../shared/agentStatus";
 import { harnessColour, harnessName } from "../../../shared/harnessLabels";
 import { HARNESS_REGISTRY } from "../../../shared/harnessRegistry";
@@ -90,6 +91,8 @@ export function worldLs(snapshot: WorldSnapshotResult) {
     );
     return {
       connection_id: connection.connection_id,
+      ...(connection.runtime ? { runtime: connection.runtime } : {}),
+      ...(connection.support ? { support: connection.support } : {}),
       connection_generation: connection.generation,
       label: connection.label,
       generation: connection.generation,
@@ -119,6 +122,9 @@ export function worldLs(snapshot: WorldSnapshotResult) {
         : {}),
       ...(agentOrderOf(agentOrder, id).length
         ? { agent_order: agentOrderOf(agentOrder, id) }
+        : {}),
+      ...(connection.snapshot?.desks
+        ? { desks: publishedDesks(connection.snapshot.desks, connection.stale) }
         : {}),
       workspaces: (connection.snapshot?.workspaces ?? []).map((ws) => ({
         workspace_id: ws.workspace_id,

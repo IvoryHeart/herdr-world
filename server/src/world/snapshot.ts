@@ -47,7 +47,7 @@ import {
 } from "./snapshot-records";
 import {
   readRuntimeSnapshot,
-  type RuntimeReader,
+  type RuntimeObservationReader,
 } from "../adapters/runtime-ports";
 import { createHash } from "node:crypto";
 import { sanitizeConnectionError } from "../connections/manager";
@@ -71,7 +71,7 @@ const MAX_PRESENTED_SPACES = 128;
 const MAX_PRESENTED_TABS_PER_SPACE = 8;
 const MAX_PRESENTED_LEAVES_PER_SPACE = 16;
 
-type RuntimeWithOperations = { operations: RuntimeReader };
+type RuntimeWithOperations = { operations: RuntimeObservationReader };
 
 type Registry<Runtime> = {
   list(): WorldRuntimeStatus[];

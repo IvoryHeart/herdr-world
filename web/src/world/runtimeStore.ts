@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { WorldRuntimeCoverage } from "./runtimeCoverage";
 import type { WorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import type { WorldHostHarnesses } from "../../../shared/hostHarnesses";
@@ -73,6 +74,7 @@ export type WorldRuntimePriority = {
 };
 
 export type WorldRuntimeSnapshot = {
+  desks?: import("../../../shared/runtimeDesks").RuntimeDesk[];
   workspaces: Workspace[];
   tabs: Tab[];
   panes: Pane[];
@@ -107,7 +109,8 @@ export type WorldRuntimeConnection = {
   label: string;
   source: string;
   /** herdr-core agents are observed only; absent means Herdr (TUI). */
-  runtime?: "herdr-core";
+  runtime?: string;
+  support?: import("../../../shared/runtimeAbilities").RuntimeDescriptor;
   isDefault: boolean;
   state: ConnectionLifecycleState;
   generation: number;
@@ -711,7 +714,10 @@ export class WorldRuntimeStore {
           // observes it, and its health arrives with the snapshot.
           if (
             !connection.actionable ||
-            connection.runtime === "herdr-core" ||
+            !runtimeHas(
+              connection.support ?? connection.runtime,
+              "focusedTopology",
+            ) ||
             !this.client.connection ||
             this.client
               .connection(connection.connectionId, connection.generation)
@@ -963,7 +969,10 @@ export class WorldRuntimeStore {
     this.client.setCoreRuntimeGenerations?.(
       next.connections
         .filter(
-          (c) => c.runtime === "herdr-core" && c.state === "ready" && !c.stale,
+          (c) =>
+            runtimeHas(c.support ?? c.runtime, "terminalSeat") &&
+            c.state === "ready" &&
+            !c.stale,
         )
         .map((c) => ({ id: c.connectionId, generation: c.generation })),
     );

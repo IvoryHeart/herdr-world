@@ -102,6 +102,7 @@ const STATIC = [
   "check:dead",
   "check:world-reads",
   "check:harness-names",
+  "check:runtime-kinds",
   "check:workflows",
   "check:size",
   "check:test-waits",

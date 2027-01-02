@@ -127,6 +127,7 @@ export function TownPeek({
   // Follow the newest message unless the reader has scrolled up in it.
   const follow = useRef(true);
   const latest = conversation?.latest ?? null;
+  const watchingOnly = Boolean(agent.viewOnly && !agent.coreChat);
   const text = `${latest?.id ?? ""}${question.join("\n")}`;
   // A herdr-core agent drawn here is seen in Herdr's apps too.
   useCoreSeen(
@@ -239,7 +240,9 @@ export function TownPeek({
             agent.viewOnly && !agent.viewOnly.watch
               ? agent.viewOnly.reason
               : agent.viewOnly
-                ? WATCH_TITLE
+                ? leaf?.screen
+                  ? agent.viewOnly.reason
+                  : WATCH_TITLE
                 : "Open terminal"
           }
           disabled={Boolean(agent.viewOnly && !agent.viewOnly.watch)}
@@ -282,7 +285,7 @@ export function TownPeek({
             <span>Files</span>
           </button>
         ) : null}
-        {onMove && agent.deskKey ? (
+        {onMove && agent.deskKey && !watchingOnly ? (
           <button
             type="button"
             className="town-peek-terminal town-peek-move"
@@ -363,44 +366,49 @@ export function TownPeek({
           ))}
         </div>
       ) : null}
-      <div className="town-answers" role="group" aria-label="Chat">
-        {agent.semanticStatus === "done" ? (
-          <button
-            type="button"
-            disabled={!review.ready || Boolean(agent.viewOnly)}
-            title={
-              agent.viewOnly
-                ? agent.viewOnly.reason
-                : review.ready
-                  ? undefined
-                  : review.failed
-                    ? "The latest report could not be read"
-                    : "Reading the latest report…"
-            }
-            onClick={onReviewed}
-          >
-            <span>Mark reviewed</span>
-          </button>
-        ) : null}
-        {agent.semanticStatus === "done" && review.failed && !agent.viewOnly ? (
-          <button type="button" onClick={review.onRetry}>
-            <span>Retry</span>
-          </button>
-        ) : null}
-        {agent.viewOnly && !agent.coreChat ? (
-          <button type="button" disabled title={agent.viewOnly.reason}>
-            <span>
-              {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
-            </span>
-          </button>
-        ) : canReply || agent.coreChat ? (
-          <button type="button" onClick={onChat}>
-            <span>
-              {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
-            </span>
-          </button>
-        ) : null}
-      </div>
+      {!watchingOnly ? (
+        <div className="town-answers" role="group" aria-label="Chat">
+          {agent.semanticStatus === "done" ? (
+            <button
+              type="button"
+              disabled={!review.ready || Boolean(agent.viewOnly)}
+              title={
+                agent.viewOnly
+                  ? agent.viewOnly.reason
+                  : review.ready
+                    ? undefined
+                    : review.failed
+                      ? "The latest report could not be read"
+                      : "Reading the latest report…"
+              }
+              onClick={onReviewed}
+            >
+              <span>Mark reviewed</span>
+            </button>
+          ) : null}
+          {agent.semanticStatus === "done" &&
+          review.failed &&
+          !agent.viewOnly ? (
+            <button type="button" onClick={review.onRetry}>
+              <span>Retry</span>
+            </button>
+          ) : null}
+          {agent.viewOnly && !agent.coreChat ? (
+            <button type="button" disabled title={agent.viewOnly.reason}>
+              <span>
+                {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
+              </span>
+            </button>
+          ) : canReply || agent.coreChat ? (
+            <button type="button" onClick={onChat}>
+              <span>
+                {agent.semanticStatus === "done" ? "Follow up" : "Open chat"}
+              </span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {watchingOnly ? <p>{agent.viewOnly?.reason}</p> : null}
       <div className="town-peek-foot">
         {onNext ? (
           <button type="button" onClick={onNext}>

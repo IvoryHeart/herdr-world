@@ -30,6 +30,11 @@ Current synchronization points:
   [#602](https://github.com/powerfooI/roamgate/pull/602) (`32a8b1874414d9f433c07314d5649c12421fe578`, repository settings).
 - Herdr compatibility: Herdr 0.9.5, terminal protocol 22. Windows SSH hosts
   additionally require a running Herdr 0.9.1+ session and Windows PowerShell.
+- tmux: compatible with tmux 3.4 for opt-in read-only observation on Linux,
+  actually exercised with a private socket, another attached viewer, control
+  observer flags, capture and restart. No tmux source is vendored. That version
+  supplies no admitted OSC 7501 state; newer OSC formats are fixture-tested,
+  with native versions, macOS and real SSH evidence still unclaimed.
 - herdr-core: compatible with 0.1.22 (protocol generation 1), also verified
   against 0.1.21 with the live status suites. The status schema and parser are
   unchanged between those releases: `blocked` still needs input. Smoke fixtures

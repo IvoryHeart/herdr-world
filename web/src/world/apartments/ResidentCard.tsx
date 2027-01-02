@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../../shared/runtimeAbilities";
 import { ArrowLeft, Play, Trash2 } from "lucide-react";
 import {
   type CSSProperties,
@@ -249,7 +250,7 @@ export function ResidentCard({
           setError(result.message ?? "World could not confirm the resume.");
         return;
       }
-      if (target.runtime === "herdr-core") {
+      if (runtimeHas(target.runtime, "sharedLayout")) {
         store.notify({
           kind: "info",
           message:

@@ -185,9 +185,7 @@ export function createApartmentsService<Core extends CoreLease>(deps: {
       };
     };
   };
-  const host = (
-    id: string,
-  ): { label: string; runtime: "herdr" | "herdr-core" } => {
+  const host = (id: string): { label: string; runtime: string } => {
     const tui = deps.tui();
     if (tui.has(id))
       return {

@@ -1,6 +1,7 @@
 import type { AgentSessionIdentity } from "../types";
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { QualifiedFocusTarget } from "../store/types";
-import { type WorkspaceSurfaceSelection } from "../App";
+import { type WorkspaceSurfaceSelection } from "../appSurface";
 import { type ConnectionSummary } from "../api";
 import { store, connectionSnapshot } from "../store";
 import {
@@ -18,6 +19,7 @@ import { worldLocalStorage } from "../browserStorage";
 import {
   inspectorAdmits,
   isCoreResourceNode,
+  worldDeskForId,
   type WorldHostObject,
   type WorldObject,
   type WorldObjectNode,
@@ -113,8 +115,11 @@ export function worldIntentViews(node: WorldObjectNode): InspectorView[] {
   const leaf = node.kind === "agent" || node.kind === "terminal" ? node : null;
   const core = leaf !== null && isCoreResourceNode(leaf);
   const coreChat =
-    core && leaf.kind === "agent" && leaf.pane.runtime === "herdr-core";
-  const coreTerminal = core && leaf.watch !== undefined;
+    core &&
+    leaf.kind === "agent" &&
+    runtimeHas(leaf.support ?? leaf.runtime, "conversation");
+  const coreTerminal =
+    (core && leaf.watch !== undefined) || leaf?.screen !== undefined;
   return [
     ...(coreChat ? (["history"] as const) : []),
     ...(node.capabilities.openTerminal || coreTerminal
@@ -187,11 +192,38 @@ export function worldNodeOpenView(
 export const defaultOpenView = (node: WorldObjectNode) =>
   worldNodeOpenView(node, readOfficePreferences(worldLocalStorage).townOpens);
 
+export function worldDeskOpening(
+  world: WorldObject,
+  id: string,
+  requested: InspectorView | null,
+) {
+  const node = worldDeskForId(world, id);
+  if (!node) throw new Error("This terminal is no longer available");
+  return { node, opened: requested ?? defaultOpenView(node) ?? "terminal" };
+}
+
+/** Preview opens the same resource as opening, without runtime focus. */
+export async function previewWorldDesk(
+  world: WorldObject,
+  id: string,
+  select: (
+    id: string,
+    view: InspectorView | null,
+    focus: boolean,
+    world: WorldObject,
+  ) => Promise<unknown>,
+) {
+  const node = worldDeskForId(world, id);
+  if (node) await select(node.id, defaultOpenView(node), false, world);
+}
+
 /** Whether the selected node's host is still ready at its generation. */
 export function ownerReady(
   selected: WorldObjectNode | null,
   { connections }: { connections: readonly ConnectionSummary[] },
 ) {
+  if (selected && !selected.actionable && inspectorAdmits(selected))
+    return true;
   return (
     !!selected &&
     connections.some(
@@ -373,7 +405,7 @@ export async function focusWorldNode(
     throw new Error("Inspector activation was superseded");
   // A herdr-core node has no Herdr pane to focus: its window reads through
   // its own generation-qualified client.
-  if (!node.actionable && isCoreResourceNode(node)) return;
+  if (!node.actionable && inspectorAdmits(node)) return;
   const agentSessionId =
     typeof agentSession === "string" ? agentSession : agentSession?.value;
   const target = workspaceTarget(node);

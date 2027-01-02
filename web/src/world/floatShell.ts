@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { useSyncExternalStore } from "react";
 import { bridge } from "../api";
 import { pluginActionShortcutFor } from "../pluginActionShortcuts";
@@ -41,7 +42,8 @@ export function coreAuthorityFrom(store: {
     const connection = store
       .get()
       .connections.find((each) => each.connectionId === connectionId);
-    return connection?.runtime === "herdr-core" &&
+    return connection !== undefined &&
+      runtimeHas(connection.support ?? connection.runtime, "terminalSeat") &&
       connection.state === "ready" &&
       !connection.stale
       ? connection.generation
@@ -94,7 +96,13 @@ export function useFloatShellTarget(): FloatShellTarget | null {
 
 /** Whether `leaf` is an agent whose room can have a floating shell. */
 export function canOpenRoomShell(leaf: WorldLeafObject | null | undefined) {
-  return Boolean(leaf && !leaf.stale && (leaf.actionable || leaf.runtime));
+  return Boolean(
+    leaf &&
+      !leaf.stale &&
+      runtimeHas(leaf.support ?? leaf.runtime, "start") &&
+      (leaf.actionable ||
+        runtimeHas(leaf.support ?? leaf.runtime, "terminalSeat")),
+  );
 }
 
 /** How the TUI's Herdr Float is reached; tests replace it. */
@@ -129,7 +137,9 @@ export async function openRoomShell(
   leaf: WorldLeafObject,
   route: HerdrFloatRoute = herdrFloat,
 ): Promise<void> {
-  if (leaf.runtime === "herdr-core") {
+  if (!runtimeHas(leaf.support ?? leaf.runtime, "start"))
+    throw new Error(leaf.viewOnly ?? "Starting a shell is unavailable");
+  if (runtimeHas(leaf.support ?? leaf.runtime, "terminalSeat")) {
     publish({
       connectionId: leaf.connectionId,
       generation: leaf.generation,

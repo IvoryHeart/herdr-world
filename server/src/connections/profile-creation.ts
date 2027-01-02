@@ -4,7 +4,11 @@ import type {
   StartupLocalProfile,
 } from "./profile-service";
 import type { ServerConfig } from "../config/server-config";
-import { isCoreProfile, type LocalConnectionProfile } from "./profiles";
+import {
+  isCoreProfile,
+  isTmuxProfile,
+  type LocalConnectionProfile,
+} from "./profiles";
 import {
   type ConnectionIdentity,
   STARTUP_DEFAULT_CONNECTION_ID,
@@ -55,7 +59,8 @@ export function localMigrationSeed(
   if (
     !startupProfile ||
     startupProfile.type !== "local" ||
-    isCoreProfile(startupProfile)
+    isCoreProfile(startupProfile) ||
+    isTmuxProfile(startupProfile)
   )
     return null;
   return {

@@ -181,6 +181,23 @@ export const rpcVerbs = [
   rpc("bridge.status", "read", "world"),
   rpc("bridge.ui_settings.get", "read", "world"),
   rpc("bridge.ui_settings.update", "reconcilable", "world"),
+  rpc(
+    "connections.runtime_enabled",
+    "reconcilable",
+    "world",
+    object({
+      id: text,
+      enabled: Type.Boolean(),
+    }),
+  ),
+  rpc(
+    "connections.runtime_fixture",
+    "reconcilable",
+    "world",
+    object({
+      action: Type.Union([Type.Literal("add"), Type.Literal("restart")]),
+    }),
+  ),
   rpc("connections.connect", "reconcilable", "world"),
   rpc("connections.add_host", "reconcilable", "world"),
   rpc("connections.connect_host", "reconcilable", "world"),
@@ -783,6 +800,17 @@ export const rpcVerbs = [
         value: text,
       }),
     ]),
+  ),
+  rpc(
+    "world.runtime.screen",
+    "read",
+    "world",
+    object({
+      connection_id: text,
+      generation: Type.Integer({ minimum: 0 }),
+      pane: Type.String({ minLength: 1, maxLength: 512 }),
+      occupant: Type.String({ minLength: 1, maxLength: 1024 }),
+    }),
   ),
   rpc("world.snapshot", "read", "world"),
   rpc("world.town_master.set", "reconcilable", "world"),

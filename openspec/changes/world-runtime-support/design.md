@@ -2,8 +2,7 @@
 
 ## Context
 
-See [proposal](proposal.md) for scope. This is a design baseline, not shipped
-support. Current `RuntimeReader` in `server/src/adapters/runtime-ports.ts` demands
+See [proposal](proposal.md) for scope. The baseline is extended by issue #2045 with an opt-in tmux Read provider. Current `RuntimeReader` in `server/src/adapters/runtime-ports.ts` demands
 four lists: workspaces, tabs, terminals and agents. `readRuntimeSnapshot` requires
 the first three and tolerates agent-list failure. The registry in
 `server/src/world/runtime-registry.ts` takes two managers; controls resolve through
@@ -11,7 +10,7 @@ their own managers. The [audit](migration-audit.md) records every architecture
 debt group against current code, including assumptions without a literal name.
 
 Current `shared/agentStatus.ts` publishes five wire states, maps `error` to
-`blocked`, and treats a stale host as unknown. The seven-word target below is a
+`blocked`, and treats a stale host as unknown. Per the owner decision on #2045, Herdr/core retain this mapping unchanged and tmux keeps its distinct reported error only inside its adapter. The seven-word target below remains a
 future coordinated change to publication and every consumer; it is not a claim
 that error/away or level badges already exist. The older world-adapters purpose's
 "only runtime" wording is historical; these active requirements extend runtime
@@ -121,7 +120,11 @@ harness server enriches that desk; it never supplies a hidden failover send rout
 
 For tmux inside Herdr, Herdr owns its outer plain terminal; tmux owns the inner
 agent desk. Publish a link and suppress duplicate agent/attention counts only
-after exact evidence. Multiple windows onto one native terminal are placements,
+after exact evidence. The link is informational: opening the outer terminal
+keeps Herdr's own plain-terminal authority, Files and Changes. An open question
+asked through Herdr stays on its original qualified Herdr seat and retains its
+existing answer path; only duplicate inner blocked attention is suppressed.
+Neither a link nor tmux disconnection revokes that outer authority. Multiple windows onto one native terminal are placements,
 not conversations. A LangGraph thread is the desk and its run is current work;
 an assistant/configuration is part of occupant identity, not a fake process.
 
@@ -184,3 +187,37 @@ Verification impact is prospective: identity, observation and effects need model
 consumer extensions at implementation. [Conformance](conformance.md) names models,
 new cases and CI boundaries; this design does not claim they already pass for a
 third provider. Independent review and full implementation CI remain mandatory.
+
+
+## tmux implementation (#2045)
+
+`shared/runtimeAbilities.ts` registers descriptive kinds and individual abilities.
+`worldRuntimeRegistry` takes a provider list; its old two-argument form is a
+compatibility shim for existing consumers. Duplicate connection owners refuse.
+`connections.profile-providers` owns profile/factory routing; the existing TUI and
+core catalogue fields remain compatibility projections of `runtime_connections`.
+A discovery-only tmux provider adds no installation choice and defaults enabled off.
+
+`tmux/runtime.ts` uses tmux -N, one active bounded native command with a bounded
+queue, 2048 panes and 2 MiB responses. Server PID/start time/socket qualify its
+incarnation. A bounded ps observation identifies each tty's foreground group
+leader and start time separately from the pane's shell PID. Unverified foregrounds
+keep Watch with no screen resource. Native control mode is read-only/ignore-size/
+no-output; a two-second injected schedule repairs missed events or supplies fallback.
+Capture uses capture-pane -p, no terminal viewer, and rechecks the occupant after
+reading. No runtime lifecycle or write command is exposed.
+
+Process-bound harness records use World's existing identity readers without
+advertising Chat. A nested link needs an exact namespaced conversation, same host,
+one strong inner process owner, and an outer foreground tmux client PID listed by
+that server. Otherwise it remains unmerged. World publishes the link and removes
+the outer agent/attention count once; views never infer it. The outer plain
+terminal keeps its own Herdr controls and open target; the link grants no tmux
+controls. Questions stay on their original qualified seat, suppressing duplicate
+inner blocked attention without changing their answer route.
+
+The native version exercised locally is tmux 3.4 on Linux. It has no admitted
+pane_program_state report, so live status is unknown. Structured format fixtures
+exercise OSC mappings; newer native versions, macOS and a real SSH transport are
+not claimed tested by that evidence. Full verification and independent review
+remain the implementation PR's CI/review gate.

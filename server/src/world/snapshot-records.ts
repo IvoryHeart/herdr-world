@@ -138,7 +138,10 @@ export function boundedReservedRelevantRecords(
 }
 
 export function runtimeOf(status: WorldRuntimeStatus) {
-  return status.runtime === "herdr-core" ? { runtime: status.runtime } : {};
+  return {
+    ...(status.runtime ? { runtime: status.runtime } : {}),
+    ...(status.support ? { support: status.support } : {}),
+  };
 }
 
 /**
@@ -280,13 +283,14 @@ export function topologyCoverage(
 export function publishedHostFacts(
   facts: WorldHostFacts | undefined,
   tabs: readonly Record<string, unknown>[],
-): Pick<WorldSnapshot, "navigation" | "layouts"> {
+): Pick<WorldSnapshot, "navigation" | "layouts" | "desks"> {
   const published = new Set(tabs.map((tab) => nativeId(tab.tab_id)));
   const layouts = facts?.layouts?.filter((layout) => {
     const tabId = nativeId(layout.tab_id);
     return tabId !== null && published.has(tabId);
   });
   return {
+    ...(facts?.desks ? { desks: facts.desks } : {}),
     ...(facts?.navigation ? { navigation: facts.navigation } : {}),
     ...(layouts?.length ? { layouts } : {}),
   };

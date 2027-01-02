@@ -38,6 +38,8 @@ import {
   worldNodeForInspectorPaneFocus,
   focusWorldNode,
   defaultOpenView,
+  worldDeskOpening,
+  previewWorldDesk,
   selectionShowsProfile,
   snapshotPriorityForConversation,
   snapshotPriorityForSurface,
@@ -865,10 +867,8 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
 
   // Preview an agent in the Desk's reading pane without moving keyboard focus
   // out of the queue; opening (above) also focuses its terminal.
-  const previewTerminalById = async (id: string) => {
-    const node = world.nodeById.get(id);
-    if (node) await applySelection(id, defaultOpenView(node), false, world);
-  };
+  const previewTerminalById = (id: string) =>
+    previewWorldDesk(world, id, applySelection);
   const closeDeskReading = () => {
     if (contextRailInspector) closeInspector(contextRailInspector);
   };
@@ -880,9 +880,7 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
     requested: InspectorView | null = "terminal",
   ) => {
     if (signal?.aborted) throw new Error("Terminal activation was superseded");
-    const node = candidateWorld.nodeById.get(id);
-    if (!node) throw new Error("This terminal is no longer available");
-    const opened = requested ?? defaultOpenView(node) ?? "terminal";
+    const { node, opened } = worldDeskOpening(candidateWorld, id, requested);
     try {
       const existing = inspectorConversationsRef.current.find(
         (conversation) =>
@@ -899,7 +897,9 @@ export function useWorldInspectorController(props: WorldControlPlaneProps) {
               worldInspectorWindowId(existing) ===
                 dockedInspectorIdRef.current)))
       ) {
-        if (!(await applySelection(id, opened, true, candidateWorld, signal))) {
+        if (
+          !(await applySelection(node.id, opened, true, candidateWorld, signal))
+        ) {
           throw new Error("This terminal could not be opened");
         }
         return;

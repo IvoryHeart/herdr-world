@@ -1,3 +1,4 @@
+import { isTmuxProfile } from "../connections/profiles";
 import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { worldEnv } from "../config/environment";
@@ -326,6 +327,12 @@ async function herdrCheck(
     const profile = bootstrap.registrations.find(
       ({ profile }) => profile.id === bootstrap.defaultConnectionId,
     )?.profile;
+    if (profile && isTmuxProfile(profile))
+      return {
+        name: "tmux",
+        status: "skip",
+        detail: "Read-only runtime; check its status in Manage connections.",
+      };
     if (isCoreProfile(profile)) return await coreCheck(profile, dependencies);
     if (profile?.type === "ssh")
       return {

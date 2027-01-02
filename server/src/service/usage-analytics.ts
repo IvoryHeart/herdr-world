@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import type { FeatureKernel } from "../features/contract";
 import type { ConnectionProfileService } from "../connections/profile-service";
 import type { ObservedSnapshots } from "../rpc/context";
@@ -112,7 +113,11 @@ export function composeWorldUsage(args: {
       ...topology,
       connections: await Promise.all(
         topology.connections.map(async (host) => {
-          if (host.runtime !== "herdr-core" || host.stale || !host.snapshot)
+          if (
+            !runtimeHas(host.runtime, "terminalSeat") ||
+            host.stale ||
+            !host.snapshot
+          )
             return host;
           const lease = usageConnections.readyRuntimeLease(host.connection_id);
           if (!lease?.isCurrent() || lease.generation !== host.generation)

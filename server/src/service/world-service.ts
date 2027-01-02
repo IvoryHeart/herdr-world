@@ -1,8 +1,9 @@
 import { composeBoardData } from "./board-element-sources";
+import { composeRuntimeObservation } from "./runtime-observation";
+import { noHerdrTui } from "./tmux-provider";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
 import { featureKernel } from "../features/contract";
-import { findHerdrBinary } from "../herdr/bootstrap";
 import { composeWorldPublication } from "./world-commands";
 import { savedBoardRows } from "./world-appearance";
 import {
@@ -43,7 +44,7 @@ import { connectionFailureReporters } from "../connections/failure-reporters";
 import { type TuiConnectionProfile } from "../connections/profiles";
 import { composeCore } from "../rpc/core";
 import { coreCallerSource } from "../herdr-core/ask-caller";
-import { ownedBy, worldRuntimeRegistry } from "../world/runtime-registry";
+import { ownedBy } from "../world/runtime-registry";
 import { createLegacyRoutingLogger } from "../connections/protocol";
 import type { LegacyConnectionRuntime } from "../connections/runtime";
 import { bindListenerBeforeConnectionStart } from "../connections/startup";
@@ -431,17 +432,26 @@ async function compose(
     },
     logger.child("connections"),
   );
-  const observedConnections = worldRuntimeRegistry(
-    connectionManager,
-    core.manager,
-    () => connectionProfiles.hosts.list(),
-  );
+  const { tmux, observedConnections, identityReaders } =
+    composeRuntimeObservation({
+      tui: connectionManager,
+      core: core.manager,
+      profiles: () => connectionProfiles,
+      defaultId: connectionBootstrap.defaultConnectionId,
+      now: () => clock.now(),
+      scheduler,
+      logger: logger.child("tmux"),
+      catalogueChanged: publishConnectionsChanged,
+      invalidate: publishWorldInvalidation,
+      failed: (id, error) => connectionProfiles.runtimeFailed(id, error),
+    });
   // Session-file activity, shared by World's host reads and agent.list.
   const agentActivity = new AgentActivityCache({ clock });
   const agentRecords = composeAgentRecords({
     storage,
     connectionManager,
     core: () => coreRpc,
+    ...identityReaders,
     observedConnections,
     publication: () => publication,
     log: (message) => logger.warn(message),
@@ -660,19 +670,14 @@ async function compose(
   const connectionProfiles = new ConnectionProfileService({
     manager: connectionManager,
     core: core.support,
+    providers: [tmux.profiles],
     store: storage.connections,
     changed: publishConnectionsChanged,
     bootstrap: connectionBootstrap,
     discoverHost: deps.adapters.herdr.discoverHost,
     createRuntime: runtimeFactoryForProfile,
     // The setup card's lookup; a ready implicit local server is Herdr (#935).
-    noHerdrTui: () =>
-      findHerdrBinary() === null &&
-      !(
-        connectionManager.has(STARTUP_DEFAULT_CONNECTION_ID) &&
-        connectionManager.status(STARTUP_DEFAULT_CONNECTION_ID).state ===
-          "ready"
-      ),
+    noHerdrTui: () => noHerdrTui(connectionManager),
     retry: {
       schedule: (callback, delayMs) => scheduler.schedule(callback, delayMs),
     },
@@ -738,6 +743,8 @@ async function compose(
     notify: (message) => stopping || broadcast(message, "world-ide-changed"),
   }));
   const rpcServices: RpcServices = {
+    runtimeScreen: tmux.screen,
+    runtimeFixture: (action) => tmux.fixtureCall(connectionProfiles, action),
     clock,
     scheduler,
     bindings: storage.bindings,
@@ -970,6 +977,7 @@ async function compose(
       ide.closeAll(); // IDE servers run on; World only lets go.
       await assistant.dispose();
       if (features!.hasStop("drain")) await features!.stop("drain");
+      await tmux.manager.stopAll();
       await connectionManager.stopAll();
       await core.stop();
       await featuresStopped;

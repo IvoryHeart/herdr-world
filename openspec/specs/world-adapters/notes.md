@@ -5,10 +5,9 @@
 **Surfaces:**
 
 - Harness detection, status, transcripts and runtime adapters.
-- Planned [runtime support design](../../changes/world-runtime-support/design.md):
+- [Runtime support design](../../changes/world-runtime-support/design.md):
   a desk/occupant with optional terminal, room and host-folder resources, eight
-  Watch needs and separate Read/Talk/Drive abilities. No adapter implementation
-  changes here. [Evidence](../../changes/world-runtime-support/runtime-evidence.md)
+  Watch needs and separate Read/Talk/Drive abilities. tmux is an opt-in read-only provider; the seven-state migration remains future work. [Evidence](../../changes/world-runtime-support/runtime-evidence.md)
   and [conformance obligations](../../changes/world-runtime-support/conformance.md)
   distinguish documented APIs from admitted support. Runtime federation's notes
   name connections, CLI, Town, Board, Desk, Chat, Needs you and the Herdr app.
@@ -21,16 +20,17 @@
   World's transcript readers and memory adapters)
 - `server/src/adapters/registry.ts`
 - `server/src/adapters/conformance.test.ts`
-- `server/src/adapters/runtime-ports.ts` (current four-list, terminal-shaped reader;
-  planned desk-first seam in the active runtime support change)
+- `server/src/adapters/runtime-ports.ts`, `shared/runtimeDesks.ts` (independent desk reader with optional native terminal topology, plus the compatible four-list reader)
 - `server/src/adapters/testing/conformance.ts`,
   `server/src/adapters/runtime-consumers.test.ts` (existing shared admission tests;
   new providers need actual fixtures and the linked ability-specific cases)
 - `server/src/world/runtime-registry.ts`,
-  `server/src/world/world-cross-view.test.ts` (two-manager read registry and one
-  World publication; generalisation and new consumer mappings land with provider)
+  `server/src/world/world-cross-view.test.ts` (provider-list read registry and one
+  World publication, including tmux screen resources and exact nested source links)
 - `server/src/agent/`
 - `server/src/herdr/`
+- `server/src/tmux/adapter.ts`, `server/src/tmux/testing/conformance.ts`, `server/src/tmux/runtime.ts`, `server/src/tmux/native.test.ts`, `server/src/tmux/source-matching.test.ts`: shared conformance, native size/restart and finite exact-ID evidence.
+- `scripts/check-runtime-kinds.ts`, `shared/runtimeAbilities.ts`: runtime names are descriptive; abilities decide behaviour.
 - `scripts/check-harness-names.ts`, `scripts/harness-names-baseline.json`
 
 **Pitfalls:**

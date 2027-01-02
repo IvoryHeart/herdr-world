@@ -15,7 +15,7 @@ import {
   type WorldHost,
 } from "./hosts";
 import { sanitizeConnectionError } from "./manager";
-import type { ConnectionProfile } from "./profiles";
+import { isTmuxProfile, type ConnectionProfile } from "./profiles";
 import { ProfileInputError } from "./profile-validation";
 import type { ConnectionStatus } from "./types";
 
@@ -235,7 +235,9 @@ export class HostConnectionService {
         .filter((profile) => hostId(profile) === host.id);
       const attempted = new Set(profiles.map((profile) => profile.id));
       await Promise.allSettled(
-        profiles.map((profile) => this.ports.start(profile.id, true)),
+        profiles
+          .filter((profile) => !isTmuxProfile(profile) || profile.enabled)
+          .map((profile) => this.ports.start(profile.id, true)),
       );
       if (profiles.some((profile) => this.ports.readOnly?.(profile.id)))
         return this.item(host.id);
@@ -354,7 +356,9 @@ export class HostConnectionService {
       profiles
         .filter(
           (profile) =>
-            shouldStartExisting(profile) && !attempted.has(profile.id),
+            shouldStartExisting(profile) &&
+            !attempted.has(profile.id) &&
+            (!isTmuxProfile(profile) || profile.enabled),
         )
         .map((profile) => {
           attempted.add(profile.id);
@@ -474,6 +478,7 @@ export class HostConnectionService {
         found
           .filter(
             ({ profile }) =>
+              (!isTmuxProfile(profile) || profile.enabled) &&
               !attempted.has(profile.id) &&
               (!profiles.some((entry) => entry.id === profile.id) ||
                 shouldStartExisting(profile)),

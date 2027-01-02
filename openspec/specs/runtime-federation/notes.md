@@ -5,11 +5,11 @@
 **Surfaces:**
 
 - Manage connections, Hosts filter, aggregate observations and World's host read and watch.
-- Planned [runtime support contract](../../changes/world-runtime-support/design.md):
+- [Runtime support contract](../../changes/world-runtime-support/design.md):
   connections and CLI publish the same levels/abilities as Town, Board, Desk,
   Chat and Needs you. The Herdr app remains the external owner of its shared
   document and native terminal rules. Watch alone is support; terminal and host
-  folder are optional. This is design only, with implementation tasks open.
+  folder are optional. tmux ships at Read with explicit opt-in and Watching only; the coordinated seven-state migration stays open.
 - [Public runtime matrices](../../changes/world-runtime-support/runtime-evidence.md)
   cover Herdr, herdr-core, tmux, Rex and LangGraph Server. Unknowns are explicit;
   tmux goes first while Rex licence is unresolved, and LangGraph needs a real server.
@@ -20,7 +20,23 @@
 
 **Code:**
 
-- Runtime design's owning seams (unchanged here):
+- `server/src/verbs/rpc.ts`: browser admission for qualified runtime screens, explicit connection opt-in and synthetic preview actions.
+- `server/src/verbs/admission.test.ts`: valid generation/occupant targets, opt-in booleans and refusal of malformed screen or fixture requests.
+- `shared/runtimeAbilities.ts`: core retains its existing review ability; focused topology gates native Herdr step reads, and terminal-seat support preserves core metadata admission without admitting an unactionable Herdr host.
+
+- `server/src/tmux/connections.test.ts`: discovery opt-in and profile compatibility.
+- `server/src/tmux/native.test.ts`: private-socket second-viewer size and restart evidence.
+- `server/src/tmux/runtime.test.ts`: native reads, identity fences and third-provider leases.
+- `server/src/tmux/source-matching.test.ts`: finite nested ownership qualifications and negative controls.
+- `server/src/tmux/fixture.ts`: synthetic preview; never accesses an owner runtime.
+- `server/src/tmux/testing/conformance.ts`: shared adapter conformance fixture.
+- `server/src/tmux/testing/source-matching.ts`: exact nested-source matching fixture.
+
+- `shared/runtimeAbilities.ts`, `shared/runtimeDesks.ts`: registered kinds, independent abilities and optional desk resources. `server/src/world/runtime-registry.ts` takes providers; `server/src/connections/profile-providers.ts` routes saved profiles by their owner. `server/src/connections/host-discovery.ts` adds existing-only tmux discovery, initially disabled.
+- `server/src/tmux/{runtime,watch,foreground,adapter,source-matching}.ts`, `server/src/service/tmux-provider.ts`: bounded local/SSH observation, native server/foreground incarnation, size-ignoring observer, screen capture and exact nested source links. `server/src/tmux/fixture.ts` is the explicit synthetic preview switch.
+- `web/src/{runtimeConnections,store/catalogue}.ts`, `web/src/components/RuntimeConnections.tsx`, `web/src/world/RuntimeScreen.tsx`: one runtime catalogue and resource-based screen Inspector. `shared/worldFacts.ts` publishes screen, unknown reason and informational linked desk; `web/src/world/worldObject.ts` consumes them without revoking the outer terminal's native controls or redirecting its open target. `shared/needsYou.ts` retains the original question seat and suppresses duplicate inner attention. `scripts/check-runtime-kinds.ts` prevents new name-based consumer branches.
+- Native tests: `server/src/tmux/{runtime,connections,native,source-matching}.test.ts`; shared adapter conformance, `server/src/world/world-cross-view.test.ts` and `web/src/world/RuntimeScreen.quick.browser.test.ts`. Linux tmux 3.4 was exercised; newer OSC support, macOS and real SSH remain unclaimed platform evidence.
+- Runtime compatibility seams:
   `server/src/adapters/runtime-ports.ts`, `server/src/world/runtime-registry.ts`,
   `server/src/connections/{profiles,profile-service,host-discovery}.ts`,
   `server/src/world/{snapshot,snapshot-types,commands,ask-recipient,answer-dispatch}.ts`,
@@ -30,8 +46,7 @@
   `web/src/components/{ConnectionSwitcher,AgentChat}.tsx`,
   `web/src/world/board/boardModel.ts`, `web/src/world/NeedsYouItem.tsx`,
   `server/src/cli/{connections,world}.ts` and `server/src/world/world-cli-ls.ts`.
-  No new storage or rendering path is introduced by the design; the linked audit
-  names remaining surface-specific paths that must migrate together.
+  No new persisted store is introduced. tmux opt-in is part of the existing connection profile (listed in `server/src/storage/catalog.ts`). Native core/TUI protocol details and old RPC/catalogue shapes remain provider compatibility.
 - Future acceptance anchors: `server/src/adapters/{conformance,runtime-consumers}.test.ts`,
   `server/src/world/world-cross-view.test.ts`, `quint/world-write-path.qnt`,
   `quint/{runtime-leases,runtime-control,runtime-drain,observation-base,agent-identity,binding-resolution,effect-recovery}.qnt`.
@@ -370,3 +385,14 @@ independent. Background reads leave command slots available for interactive work
 Git status refreshes in the background, and large untracked-file lists avoid a
 command per file. Stalled sessions end through keepalives. See
 [SSH setup and operator controls](../../../docs/DEPLOYMENT.md#ssh-command-sharing-and-port-forwards).
+
+
+### tmux usage
+
+**Hosts → Manage connections → Switch on tmux** makes a found running server's
+sessions, panes and agents visible in Town, Board and Desk. Open a desk to read its
+screen with **Watching only**; unsupported runtime controls and Chat are absent.
+**Switch off** or **Disconnect** leaves tmux running. Existing Herdr/core saved
+connections and error-to-blocked mapping remain unchanged. See
+[host connections](../../../docs/host-connections.md#tmux-switch-on-watch-and-read)
+for the synthetic `?runtimeFixture=tmux` preview and API qualification.

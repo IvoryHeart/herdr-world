@@ -183,7 +183,7 @@ export type OfficeRoom = {
    */
   runtimeTag?: string;
   /** Town only: the runtime whose icon stands beside the room's name. */
-  runtimeKind?: "herdr" | "herdr-core";
+  runtimeKind?: string;
 };
 
 export type OfficeReception = {

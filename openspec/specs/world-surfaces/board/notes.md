@@ -11,6 +11,9 @@
 
 **Code:**
 
+- `web/src/world/RuntimeScreen.tsx`, `shared/worldFacts.ts`, `shared/runtimeAbilities.ts`, `server/src/tmux/runtime.ts`: published screen-only tmux desks open a **Watching only** Inspector. No Chat, shell, move, rename, input, resize or lifecycle controls; no unverified screen or stale authority. The native read takes no viewer size. `server/src/world/world-cross-view.test.ts` checks the same facts in every view; `web/src/world/RuntimeScreen.quick.browser.test.ts` checks read-only presentation and retirement.
+
+
 - `web/src/world/board/`
 - `web/src/world/board/boardAttention.ts`
 - Names: `web/src/world/board/boardRoom.ts` (tab titles), `web/src/world/board/useBoardHerdrActions.tsx`, `web/src/world/board/BoardHub.tsx`, `web/src/world/board/useBoardPaneMoves.tsx`, `web/src/world/board/workLensModel.ts` show World's published `name` (`shared/worldNames.ts`)

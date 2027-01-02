@@ -41,6 +41,7 @@ export type RuntimeProvider = {
   label: string;
   localBinary(): string | null;
   localPresent?(): boolean;
+  localProbe?: string;
   matches?(profile: ConnectionProfile): boolean;
   /** Fixed read-only commands; never constructed from a host's input. */
   posixProbe: string;
@@ -166,11 +167,35 @@ export const RUNTIME_PROVIDERS: readonly RuntimeProvider[] = [
   },
 ];
 
+/** tmux has discovery/opt-in only; World offers no installation for it. */
+/** @internal Fixed tmux probe exercised by discovery conformance. */
+export const TMUX_PROVIDER: RuntimeProvider = {
+  kind: "tmux",
+  label: "tmux",
+  localBinary: () => null,
+  localProbe:
+    "if tmux -N list-sessions >/dev/null 2>&1; then printf 'found\\n'; tmux -V; else printf 'absent\\n'; fi",
+  posixProbe:
+    "if tmux -N list-sessions >/dev/null 2>&1; then printf 'found\\n'; tmux -V; else printf 'absent\\n'; fi",
+  windowsProbe: powershellCommand("'absent'"),
+  profile: (host, id) => ({
+    id,
+    label: "tmux",
+    type: host.type,
+    runtime: "tmux",
+    tmux_socket_path: "",
+    enabled: false,
+    auto_connect: false,
+    ...(host.type === "ssh" ? { ssh_destination: host.ssh_destination } : {}),
+  }),
+};
+const DISCOVERY_PROVIDERS = [...RUNTIME_PROVIDERS, TMUX_PROVIDER];
+
 function version(text: string): string | null {
   return (
     text
       .slice(0, 400)
-      .match(/\b\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?\b/)?.[0]
+      .match(/\b\d+\.\d+(?:\.\d+)?[a-z]?(?:[-+][A-Za-z0-9.-]+)?\b/)?.[0]
       ?.slice(0, 80) ?? null
   );
 }
@@ -182,7 +207,7 @@ function version(text: string): string | null {
  * advice from an SSH error, nor retire a healthy sibling using partial evidence.
  */
 export function createHostDiscoverer(
-  providers: readonly RuntimeProvider[] = RUNTIME_PROVIDERS,
+  providers: readonly RuntimeProvider[] = DISCOVERY_PROVIDERS,
   run: typeof runProcessWithCodeTimeout = runProcessWithCodeTimeout,
 ): DiscoverHost {
   return async (host, existing) => {
@@ -191,16 +216,30 @@ export function createHostDiscoverer(
         let installed: boolean;
         let runtimeVersion: string | null = null;
         if (host.type === "local") {
-          const binary = provider.localBinary();
-          installed = Boolean(binary) || Boolean(provider.localPresent?.());
-          if (binary) {
-            // A broken executable is still installed; connecting reports its error.
-            try {
-              runtimeVersion = version(
-                (await run([binary, "--version"], 5000)).stdout,
-              );
-            } catch {
-              /* no version */
+          if (provider.localProbe) {
+            const result =
+              process.platform === "win32"
+                ? { code: 0, stdout: "absent" }
+                : await run(["sh", "-c", provider.localProbe], 5000);
+            if (result.code !== 0)
+              throw new Error("Runtime discovery failed on this computer");
+            const [presence, ...rest] = result.stdout.trim().split(/\r?\n/);
+            if (presence !== "found" && presence !== "absent")
+              throw new Error("Invalid local runtime discovery reply");
+            installed = presence === "found";
+            runtimeVersion = version(rest.join("\n"));
+          } else {
+            const binary = provider.localBinary();
+            installed = Boolean(binary) || Boolean(provider.localPresent?.());
+            if (binary) {
+              // A broken executable is still installed; connecting reports its error.
+              try {
+                runtimeVersion = version(
+                  (await run([binary, "--version"], 5000)).stdout,
+                );
+              } catch {
+                /* no version */
+              }
             }
           }
         } else {

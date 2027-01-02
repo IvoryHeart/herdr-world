@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { useState, useSyncExternalStore } from "react";
 import { tabCardKey } from "../../../shared/terminalColor";
 import { pinThroughWorld } from "./worldCommands";
@@ -43,7 +44,11 @@ export function corePinsOf(
   let pins: Map<string, CoreTabPin> | null = null;
   for (const connection of connections) {
     const snapshot = connection.snapshot;
-    if (connection.runtime !== "herdr-core" || !snapshot) continue;
+    if (
+      !runtimeHas(connection.support ?? connection.runtime, "sharedLayout") ||
+      !snapshot
+    )
+      continue;
     const live = connection.state === "ready" && !connection.stale;
     const workspaceIds = new Set(
       snapshot.workspaces.map((workspace) => workspace.workspace_id),

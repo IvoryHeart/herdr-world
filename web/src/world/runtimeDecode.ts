@@ -1,3 +1,5 @@
+import { parseRuntimeDesks } from "../../../shared/runtimeDesks";
+import { parseRuntimeSupport } from "../../../shared/runtimeAbilities";
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -318,8 +320,9 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
     connectionId: item.connection_id,
     label: item.label,
     source: item.source,
-    ...(item.runtime === "herdr-core"
-      ? { runtime: "herdr-core" as const }
+    ...(typeof item.runtime === "string" ? { runtime: item.runtime } : {}),
+    ...(parseRuntimeSupport(item.support)
+      ? { support: parseRuntimeSupport(item.support) }
       : {}),
     isDefault: item.is_default,
     state: item.state as ConnectionLifecycleState,
@@ -335,6 +338,9 @@ export function parseConnection(value: unknown): WorldRuntimeConnection | null {
       : {}),
     snapshot: rawSnapshot
       ? {
+          ...(parseRuntimeDesks(rawSnapshot.desks)
+            ? { desks: parseRuntimeDesks(rawSnapshot.desks) }
+            : {}),
           workspaces: records<Workspace>(rawSnapshot.workspaces),
           tabs: records<Tab>(rawSnapshot.tabs),
           panes: records<Pane>(rawSnapshot.panes),

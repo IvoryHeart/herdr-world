@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { binEmptiesTab } from "../../../shared/bin";
 import type { BinAdd, BinRouteReport } from "../world/bin";
 import type { BridgeRpcContext } from "./context";
@@ -49,7 +50,7 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
         throw new Error("World has not seen that agent's tab; look again");
       target.preserve_tab = pinned;
     };
-    if (target.runtime === "herdr-core") {
+    if (runtimeHas(target.runtime, "terminalSeat")) {
       // A core terminal: its close is a native kill, admitted only when the
       // confirmation names everything that would end with it right now.
       const lease = bin.coreLease(String(target.connection_id));

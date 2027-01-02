@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { clock as appClock } from "../clock";
 import "./AgentChat.css";
 import {
@@ -133,7 +134,7 @@ export function AgentChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedClient, pane.runtime, pane.core_recipient],
   );
-  const coreAgent = pane.runtime === "herdr-core";
+  const coreAgent = runtimeHas(pane.runtime, "terminalSeat");
   // A herdr-core agent takes messages and keys through core's own send and
   // keys for every harness, even one whose conversation Chat cannot read:
   // core checks the occupant against the recipient the person saw.

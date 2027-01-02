@@ -1,3 +1,4 @@
+import { runtimeHas } from "./runtimeAbilities";
 /**
  * Each agent's launch profile and the one Town master (openspec
  * world-one-object 12.1). World derives them once per publication from its
@@ -53,7 +54,7 @@ type Row = Record<string, unknown>;
 export type ProfilesConnection = {
   connection_id: string;
   generation: number;
-  runtime?: "herdr-core";
+  runtime?: string;
   stale: boolean;
   actionable: boolean;
   snapshot: { panes: Row[] } | null;
@@ -223,7 +224,7 @@ export function legacyTownMasterTarget(
     !terminalId ||
     !paneId ||
     connection.stale ||
-    !(connection.actionable || connection.runtime === "herdr-core")
+    !(connection.actionable || runtimeHas(connection.runtime, "terminalSeat"))
   )
     return null;
   return {

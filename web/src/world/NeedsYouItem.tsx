@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { CORE_WATCH_TITLE, viewOnlyMessage } from "./viewOnly";
 import { MessageSquare, Paperclip, SendHorizontal, X } from "lucide-react";
 import {
@@ -80,7 +81,8 @@ export function NeedsYouMessage({
   onOpened?(): void;
 }) {
   const { leaf } = item;
-  const core = leaf?.pane.runtime === "herdr-core";
+  const core =
+    leaf != null && runtimeHas(leaf.support ?? leaf.runtime, "terminalSeat");
   const name = itemName(item);
   // An alert alone carries no pane to check; its home World checked it.
   const unverified =
@@ -113,14 +115,20 @@ export function NeedsYouMessage({
           aria-label={`Open ${name}'s window`}
           title={(!core && leaf.viewOnly) || `Open ${name}'s window`}
           aria-describedby={card ? cardId : undefined}
-          aria-disabled={!core && leaf.viewOnly ? true : undefined}
+          aria-disabled={
+            !core && leaf.viewOnly && !leaf.screen ? true : undefined
+          }
           onPointerEnter={(event) =>
             event.pointerType === "mouse" && setCard(true)
           }
           onPointerLeave={() => setCard(false)}
           // A view-only agent has no window yet: the name shows its card.
           onClick={() =>
-            !core && leaf.viewOnly ? setCard(true) : onChat(leaf.id)
+            leaf.screen
+              ? onOpenTerminal(leaf.id)
+              : !core && leaf.viewOnly
+                ? setCard(true)
+                : onChat(leaf.id)
           }
         >
           {name}
@@ -134,7 +142,7 @@ export function NeedsYouMessage({
         </span>
       ) : null}
       <small className="needs-you-meta">{meta}</small>
-      {leaf ? (
+      {leaf && runtimeHas(leaf.support ?? leaf.runtime, "conversation") ? (
         <button
           type="button"
           className="needs-you-icon needs-you-chat"
@@ -179,6 +187,11 @@ export function NeedsYouMessage({
           onAnswer={onAnswer}
           onAttach={onAttach}
           onDismiss={onDismiss}
+          watchingOnly={
+            leaf && !runtimeHas(leaf.support ?? leaf.runtime, "answer")
+              ? (leaf.viewOnly ?? "Watching only")
+              : undefined
+          }
         />
       ) : item.leaf.viewOnly && !core ? (
         <NeedsYouViewOnly
@@ -321,6 +334,7 @@ function NeedsYouAsk({
   onAnswer,
   onAttach,
   onDismiss,
+  watchingOnly,
 }: {
   ask: WorldAsk;
   name: string;
@@ -329,6 +343,7 @@ function NeedsYouAsk({
   onAnswer(text: string): Promise<string | null>;
   onAttach?: AskAttachmentUpload;
   onDismiss(): Promise<string | null>;
+  watchingOnly?: string;
 }) {
   const { question, options } = ask;
   const deliveryMessage = askDeliveryMessage(ask);
@@ -416,7 +431,9 @@ function NeedsYouAsk({
             : ". Your answer closes it there."}
         </small>
       ) : null}
-      {ask.alert_only ? null : options.length && !typing ? (
+      {watchingOnly ? (
+        <small>{watchingOnly}</small>
+      ) : ask.alert_only ? null : options.length && !typing ? (
         <div
           className="needs-you-replies"
           role="group"
@@ -572,7 +589,8 @@ function NeedsYouViewOnly({
   return (
     <>
       {head(
-        kind === "done" ? (
+        kind === "done" &&
+          runtimeHas(leaf.support ?? leaf.runtime, "review") ? (
           <button
             type="button"
             className="needs-you-icon"
@@ -585,7 +603,7 @@ function NeedsYouViewOnly({
         ) : null,
       )}
       <p className="needs-you-empty">{viewOnlyMessage(leaf)}</p>
-      {kind === "needs" ? (
+      {kind === "needs" && runtimeHas(leaf.support ?? leaf.runtime, "input") ? (
         // Answering comes with core sends: the field stays, disabled with why.
         <form
           aria-label={`Question from ${name}`}
@@ -611,10 +629,10 @@ function NeedsYouViewOnly({
       ) : null}
       <div className="needs-you-replies">
         <small className="needs-you-notice">{reason}</small>
-        {leaf.watch ? (
+        {leaf.watch || leaf.screen ? (
           <button
             type="button"
-            title={CORE_WATCH_TITLE}
+            title={leaf.screen ? leaf.viewOnly : CORE_WATCH_TITLE}
             onClick={onOpenTerminal}
           >
             Watch Terminal
@@ -725,7 +743,8 @@ function NeedsYouAgent({
   return (
     <>
       {head(
-        kind === "done" ? (
+        kind === "done" &&
+          runtimeHas(leaf.support ?? leaf.runtime, "review") ? (
           <button
             type="button"
             className="needs-you-icon"

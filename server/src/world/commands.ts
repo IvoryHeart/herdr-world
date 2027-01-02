@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 /**
  * World commands (openspec world-one-object, task 4.1): a change a view asks
  * World to make. Each names the entity, the field and the value the caller
@@ -159,7 +160,7 @@ export type PlacementSent = {
 export type WorldCommandPorts = {
   now(): number;
   /** The entity's runtime, or null when World does not manage the host. */
-  runtime(connectionId: string): "herdr" | "herdr-core" | null;
+  runtime(connectionId: string): string | null;
   /** Rooms from the newest admitted read of this generation. */
   rooms(
     connectionId: string,
@@ -258,7 +259,7 @@ const NOUN = {
 } as const;
 
 type Entry = PublishedCommand & {
-  runtime: "herdr" | "herdr-core";
+  runtime: string;
   /** The host epoch after the acknowledgement; reads from before it never settle. */
   ackEpoch?: number;
   sendError?: string;
@@ -701,7 +702,7 @@ export class WorldCommands {
       this.settle(
         entry,
         applied
-          ? entry.runtime === "herdr-core" && !pin
+          ? runtimeHas(entry.runtime, "sharedLayout") && !pin
             ? "stored"
             : "observed"
           : entry.sendError

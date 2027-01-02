@@ -179,11 +179,63 @@ export type RuntimeReader = Pick<
   "listWorkspaces" | "listTabs" | "listTerminals" | "listAgents"
 >;
 
+export type DeskRuntimeReader = {
+  readDesks(options?: OperationOptions): Promise<{
+    desks: import("../../../shared/runtimeDesks").RuntimeDesk[];
+    complete: boolean;
+    /** Actual native terminal resources only; terminal-free sources omit it. */
+    topology?: readonly [unknown, unknown, unknown, unknown];
+  }>;
+};
+export type RuntimeObservationReader = RuntimeReader | DeskRuntimeReader;
+
 /** One observation slot includes every sibling, even if a required read fails. */
-export async function readRuntimeSnapshot(
+export function readRuntimeSnapshot(
   operations: RuntimeReader,
-): Promise<readonly [unknown, unknown, unknown, unknown]> {
+): Promise<readonly [unknown, unknown, unknown, unknown]>;
+export function readRuntimeSnapshot(
+  operations: RuntimeObservationReader,
+): Promise<
+  readonly [
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    { desks: import("../../../shared/runtimeDesks").RuntimeDesk[] }?,
+  ]
+>;
+export async function readRuntimeSnapshot(
+  operations: RuntimeObservationReader,
+): Promise<
+  readonly [
+    unknown,
+    unknown,
+    unknown,
+    unknown,
+    { desks: import("../../../shared/runtimeDesks").RuntimeDesk[] }?,
+  ]
+> {
   const options = { timeoutMs: 5_000 };
+  if ("readDesks" in operations) {
+    const page = await operations.readDesks(options);
+    if (
+      !page.complete ||
+      page.desks.length > 4096 ||
+      JSON.stringify(page).length > 4 * 1024 * 1024
+    )
+      throw new Error(
+        "Runtime desk listing is incomplete or exceeds its bound",
+      );
+    return [
+      ...(page.topology ?? [
+        { workspaces: [] },
+        { tabs: [] },
+        { panes: [] },
+        { agents: [] },
+      ]),
+      { desks: page.desks },
+    ];
+  }
   const results = await Promise.allSettled([
     operations.listWorkspaces({}, options),
     operations.listTabs({}, options),

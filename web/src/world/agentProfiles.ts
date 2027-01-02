@@ -1,3 +1,4 @@
+import { runtimeHas } from "../../../shared/runtimeAbilities";
 import { harnessName } from "../../../shared/harnessLabels";
 import { worldAct } from "../../../shared/worldActions";
 import { useEffect, useSyncExternalStore } from "react";
@@ -136,7 +137,7 @@ export type LaunchTarget = {
   workspaceId: string;
   workspaceLabel: string;
   /** A herdr-core room; world.launch runs it on that core. */
-  runtime?: "herdr-core";
+  runtime?: string;
 };
 export type LaunchOutcome = {
   status: "sent" | "started" | "uncertain" | "failed";
@@ -199,7 +200,7 @@ export async function launcherCatalog(
     workspaceId?: string;
   },
 ): Promise<LauncherCatalog> {
-  if (target.runtime === "herdr-core")
+  if (runtimeHas(target.runtime, "sharedLayout"))
     return parseLauncherCatalog(await coreCatalog(target));
   const result = (await bridge
     .connection(target.connectionId, target.generation)

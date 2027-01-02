@@ -62,6 +62,7 @@ export type WorldHostNavigation = {
 
 /** Facts a host read adds beside its four lists (`HostReader`). */
 export type WorldHostFacts = {
+  desks?: import("../../../shared/runtimeDesks").RuntimeDesk[];
   navigation?: WorldHostNavigation;
   /** `pane.layout` of each split tab and each room's active tab. */
   layouts?: Record<string, unknown>[];
@@ -111,6 +112,7 @@ export type HostReader<Runtime> = (
 ) => Promise<RawHostSnapshot>;
 
 export type WorldSnapshot = {
+  desks?: import("../../../shared/runtimeDesks").RuntimeDesk[];
   workspaces: Record<string, unknown>[];
   tabs: Record<string, unknown>[];
   panes: Record<string, unknown>[];
@@ -138,7 +140,8 @@ export type WorldConnectionSnapshot = {
   label: string;
   source: string;
   /** Present only for herdr-core: its agents are observed, not controlled. */
-  runtime?: "herdr-core";
+  runtime?: string;
+  support?: import("../../../shared/runtimeAbilities").RuntimeDescriptor;
   is_default: boolean;
   state: ConnectionStatus["state"];
   generation: number;
