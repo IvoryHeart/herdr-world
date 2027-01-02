@@ -1,0 +1,12 @@
+/* "Tell us you use World" (TellUs.tsx): a quiet link with its dismiss button. */
+.help-tell-us {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+.help-tell-us .close-button {
+  width: 22px;
+  height: 22px;
+}
