@@ -64,7 +64,10 @@ if(args[0] === 'api') {
     else if(ref === 'main') console.log(Buffer.from('previous Formula').toString('base64'));
     else process.exit(1);
   }
-  else console.log('v0.3.8-rc.1');
+  else if(url.includes('/releases/tags/')) {
+    const crypto = require('node:crypto');
+    for(const name of fs.readdirSync(path.join(root,'remote'))) console.log(name+'\\t'+(process.env.MISSING_DIGEST ? 'null' : 'sha256:'+crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'remote',name))).digest('hex')));
+  } else console.log('v0.3.8-rc.1');
 } else if(args[0] === 'pr' && args[1] === 'merge') {
   if(process.env.MERGE_FAIL) process.exit(1);
   fs.appendFileSync(path.join(root,'merges'),JSON.stringify(args)+'\\n');
@@ -144,10 +147,9 @@ test("existing GitHub assets must match; missing and network failures never perm
     );
     writeFileSync(join(f.root, "remote/archive.tar.xz"), "tested bytes");
     expect(f.run(script).exitCode).toBe(0);
-    rmSync(join(f.root, "existing"), { recursive: true });
+    expect(f.run(script, { MISSING_DIGEST: "1" }).exitCode).toBe(1);
     writeFileSync(join(f.root, "remote/archive.tar.xz"), "different bytes");
     expect(f.run(script).exitCode).toBe(1);
-    rmSync(join(f.root, "existing"), { recursive: true });
     writeFileSync(join(f.root, "remote/unexpected"), "unverified bytes");
     expect(f.run(script).exitCode).toBe(1);
     expect(f.run(script, { API_FAIL: "1" }).exitCode).toBe(1);

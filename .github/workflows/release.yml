@@ -95,14 +95,12 @@ jobs:
           # Distinguish a missing release from authentication/network failure.
           gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > tags.txt
           if grep -Fxq "$TAG" tags.txt; then
-            mkdir existing
-            gh release view "$TAG" --json assets --jq '.assets[].name' > names.txt
-            if [ -s names.txt ]; then
-              gh release download "$TAG" --dir existing
-              for file in existing/*; do
-                cmp "$file" "candidate/github/$(basename "$file")"
-              done
-            fi
+            # GitHub records SHA-256 on upload; compare without incrementing downloads.
+            gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | [.name, .digest] | @tsv' > assets.tsv
+            while IFS=$'\t' read -r name digest; do
+              [[ "$name" != */* && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo '::error::Existing asset lacks a verifiable SHA-256 digest'; exit 1; }
+              test "$digest" = "sha256:$(sha256sum "candidate/github/$name" | cut -d ' ' -f 1)"
+            done < assets.tsv
           fi
       - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         id: release
@@ -114,6 +112,30 @@ jobs:
           generate_release_notes: ${{ steps.notes.outputs.path == '' }}
           prerelease: ${{ contains(github.ref_name, '-rc.') }}
           make_latest: ${{ !contains(github.ref_name, '-rc.') }}
+
+  # The sole deliberate public-download consumer. Each named step makes one
+  # request without retries; usage-snapshot.ts counts every run attempt/step.
+  public-download-smoke:
+    name: Public download smoke (counted)
+    needs: [validate, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: "Public download: install-herdr-world.sh"
+        run: curl -fLsS "https://github.com/IvoryHeart/herdr-world/releases/download/$TAG/install-herdr-world.sh" -o install.sh
+      - name: "Public download: herdr-world-$TAG-linux-x64.tar.xz"
+        run: curl -fLsS "https://github.com/IvoryHeart/herdr-world/releases/download/$TAG/herdr-world-$TAG-linux-x64.tar.xz" -o "herdr-world-$TAG-linux-x64.tar.xz"
+      - name: "Public download: herdr-world-$TAG-linux-x64.tar.xz.sha256"
+        run: curl -fLsS "https://github.com/IvoryHeart/herdr-world/releases/download/$TAG/herdr-world-$TAG-linux-x64.tar.xz.sha256" -o "herdr-world-$TAG-linux-x64.tar.xz.sha256"
+      - name: Verify the public bytes and executable
+        run: |
+          sha256sum -c "herdr-world-$TAG-linux-x64.tar.xz.sha256"
+          sh -n install.sh
+          tar -xf "herdr-world-$TAG-linux-x64.tar.xz"
+          test "$(./herdr-world-linux-x64/herdr-world --version)" = "herdr-world $VERSION"
 
   # A release published here with the workflow token starts no release event,
   # so the Discord post is called once GitHub has the release. The explicit
@@ -206,6 +228,12 @@ jobs:
           echo "merged=$merged" >> "$GITHUB_OUTPUT"
       # This standard action handles one URL. The standard PR action below
       # completes its SAME PR with our product's four URLs and install check.
+      - name: Read the tested archive digest without a public download
+        id: digest
+        if: steps.tap.outputs.branch == '' && steps.tap.outputs.merged != 'true'
+        run: |
+          digest="$(sha256sum "candidate/github/herdr-world-v$RELEASE_VERSION-darwin-arm64.tar.xz" | cut -d ' ' -f 1)"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
       - uses: mislav/bump-homebrew-formula-action@f865c8b0dbebd6e263cc06782a0e974c61cf12d2 # v3
         if: steps.tap.outputs.branch == '' && steps.tap.outputs.merged != 'true'
         with:
@@ -213,6 +241,7 @@ jobs:
           homebrew-tap: IvoryHeart/homebrew-tap
           push-to: IvoryHeart/homebrew-tap
           create-pullrequest: true
+          download-sha256: ${{ steps.digest.outputs.sha256 }}
           download-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/herdr-world-${{ github.ref_name }}-darwin-arm64.tar.xz
           commit-message: "${{ steps.tap.outputs.formula }} ${{ needs.validate.outputs.version }}"
         env:
@@ -337,7 +366,7 @@ jobs:
 
   publication-status:
     name: Release result
-    needs: [validate, candidate, publish, npm-publish, homebrew-pr, release-label]
+    needs: [validate, candidate, publish, public-download-smoke, npm-publish, homebrew-pr, release-label]
     if: always()
     runs-on: ubuntu-latest
     steps:

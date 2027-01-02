@@ -16,7 +16,7 @@ test("published Homebrew acceptance executes README and the running upgrade cont
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
-  expect(result.stderr.toString()).toContain("Ran 3 tests");
+  expect(result.stderr.toString()).toContain("Ran 4 tests");
   expect(result.exitCode, result.stderr.toString()).toBe(0);
 });
 

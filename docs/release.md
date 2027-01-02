@@ -211,3 +211,10 @@ empty folder, run `bun scripts/usage-prices-builtin.ts <that file>` and record
 the file's Git blob and date in [UPSTREAM](../UPSTREAM.md). The script keeps
 chat models of the providers World reads usage for and refuses a file without
 Claude or GPT prices.
+
+Usage accounting and private weekly history are documented in
+[usage stats](usage-stats.md). Native install and upgrade checks use source-built
+baselines and candidate artifacts; the release's **Public download smoke
+(counted)** job alone fetches public World assets, with each request recorded
+for subtraction from raw download counts. Publication retries compare GitHub's
+asset SHA-256 digests and fail closed if a digest is missing or differs.

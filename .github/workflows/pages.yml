@@ -57,14 +57,13 @@ jobs:
             - name: Refuse fixable high or critical shipped vulnerabilities
               run: bun run security:check
             - name: Verify live Herdr World installer
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   set -eu
-                  status=$(curl --fail --silent --show-error --location \
-                    --proto '=https' --proto-redir '=https' \
-                    --connect-timeout 10 --max-time 60 --output /dev/null \
-                    --write-out '%{http_code}' \
-                    https://github.com/IvoryHeart/herdr-world/releases/latest/download/install-herdr-world.sh) \
-                    && [ "$status" = 200 ] \
+                  # Metadata lookup does not increment installer downloads.
+                  gh api repos/IvoryHeart/herdr-world/releases/latest > release.json
+                  jq -e '.draft == false and .prerelease == false and any(.assets[]; .name == "install-herdr-world.sh" and .state == "uploaded" and .size > 0 and (.browser_download_url | startswith("https://github.com/IvoryHeart/herdr-world/releases/download/")))' release.json > /dev/null \
                     || { echo 'Publish a Herdr World release as Latest before deploying Pages.' >&2; exit 1; }
             - name: Configure Pages
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

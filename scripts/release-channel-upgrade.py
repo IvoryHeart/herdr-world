@@ -104,6 +104,12 @@ def channel_handler(registry, *args, **kwargs):
     return Handler(*args, **kwargs)
 
 
+def source_baseline(tag, target, env):
+    directory = Path.cwd() / '.agents/ci-baselines' / tag / target
+    run(['bun', Path(__file__).parent / 'ci-source-package.ts', tag, target, directory], env, timeout=1200)
+    return directory
+
+
 def homebrew_upgrade(version, baseline, root, config, port, env, linux, tap):
     base = f'http://127.0.0.1:{port}'
     home = Path.home()
@@ -117,18 +123,9 @@ def homebrew_upgrade(version, baseline, root, config, port, env, linux, tap):
     tap_root = Path(run(['brew', '--repository', tap], env).stdout.strip())
     formula = tap_root / 'Formula' / (package + '.rb')
     candidate = formula.read_text()
-    # Use the previous formula and launcher from the published stable
-    # tap, changing only its class/name when rehearsing the RC channel.
-    previous_tap = root / 'previous-tap'
-    run(['gh', 'repo', 'clone', 'IvoryHeart/homebrew-tap', previous_tap, '--', '--quiet'], env)
-    commits = run(['git', '-C', previous_tap, 'log', '--format=%H', '--max-count=100', '--all', '--', 'Formula/herdr-world.rb'], env).stdout.splitlines()
-    old = None
-    for commit in commits:
-        contents = run(['git', '-C', previous_tap, 'show', commit + ':Formula/herdr-world.rb'], env).stdout
-        if f'version "{baseline.removeprefix("v")}"' in contents:
-            old = contents
-            break
-    assert old, 'frozen previous formula not found in bounded published tap history'
+    target = ('linux' if linux else 'darwin') + '-' + ('arm64' if platform.machine() in ('arm64', 'aarch64') else 'x64')
+    baseline_dir = source_baseline(baseline, target, env)
+    old = (baseline_dir / 'formula.rb').read_text()
     if package == 'herdr-world-rc':
         old = old.replace('class HerdrWorld <', 'class HerdrWorldRc <').replace('conflicts_with "herdr-world-rc"', 'conflicts_with "herdr-world"')
     world = Path(run(['brew', '--prefix'], env).stdout.strip()) / 'opt' / package / 'bin/herdr-world'
@@ -198,7 +195,9 @@ def main(version, baseline):
             uninstall(world, env, linux)
             world.unlink()
             marker, settings = prepare_state(root / 'installer', config, port)
-            installer_env.pop('HERDR_WORLD_RELEASE_BASE_URL')
+            baseline_dir = source_baseline(baseline, target, env)
+            for file in baseline_dir.glob('*.tar.xz*'):
+                registry['/' + file.name] = file
             installer_env['HERDR_WORLD_VERSION'] = baseline.removeprefix('v')
             run(['sh', source / 'scripts/install-herdr-world.sh'], installer_env, timeout=300)
             run([world, 'service', 'install'], env)
@@ -222,15 +221,22 @@ def main(version, baseline):
             enabled(world, definition, env, linux)
             uninstall(world, env, linux)
             homebrew_upgrade(version, baseline, root, config, port, env, linux, tap)
+            baseline_source = baseline_dir / 'source'
+            baseline_packs = root / 'baseline-packs'
+            baseline_packs.mkdir()
+            old_packages = npm_packages(baseline_source, baseline_packs, baseline.removeprefix('v'), target, env)
             packages = npm_packages(source, root, version, target, env)
             # Only npm registry transport changes: install the untouched launcher
             # alone, so its payload stays nested exactly as on a published install.
             package_name = '@ivoryheart/herdr-world-' + target
-            native_manifest = json.loads((source / 'dist/npm' / target / 'package.json').read_text())
-            native_manifest['dist'] = dict(tarball=f'http://127.0.0.1:{server.server_port}/npm-payload.tgz',
-                                           shasum=hashlib.sha1(packages[0].read_bytes()).hexdigest())
-            registry['/' + package_name] = json.dumps({'name': package_name, 'dist-tags': {'latest': version}, 'versions': {version: native_manifest}}).encode()
-            registry['/npm-payload.tgz'] = packages[0]
+            versions = {}
+            for package_source, package_version, native_pack in [(baseline_source, baseline.removeprefix('v'), old_packages[0]), (source, version, packages[0])]:
+                native_manifest = json.loads((package_source / 'dist/npm' / target / 'package.json').read_text())
+                native_manifest['dist'] = dict(tarball=f'http://127.0.0.1:{server.server_port}/npm-{package_version}.tgz',
+                                               shasum=hashlib.sha1(native_pack.read_bytes()).hexdigest())
+                versions[package_version] = native_manifest
+                registry['/npm-' + package_version + '.tgz'] = native_pack
+            registry['/' + package_name] = json.dumps({'name': package_name, 'dist-tags': {'latest': version}, 'versions': versions}).encode()
             for fresh in (True, False):
                 name = 'npm-fresh' if fresh else 'npm-upgrade'
                 marker, settings = prepare_state(root / name, config, port)
@@ -238,7 +244,7 @@ def main(version, baseline):
                 world = prefix / 'bin/herdr-world'
                 npm = ['npm', 'install', '--global', '--prefix', prefix, '--foreground-scripts', '--no-audit', '--no-fund']
                 if not fresh:
-                    run([*npm, f'@ivoryheart/herdr-world@{baseline.removeprefix("v")}'], env, timeout=300)
+                    run([*npm, '--registry', f'http://127.0.0.1:{server.server_port}', old_packages[1]], env, timeout=300)
                     installed = world
                     run([world, 'service', 'install'], env)
                     health(base, baseline.removeprefix('v'))

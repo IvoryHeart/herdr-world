@@ -8,6 +8,7 @@ on:
       - Formula/herdr-world-rc.rb
       - .github/workflows/herdr-world.yml
       - .github/scripts/check-homebrew-runtime.rb
+      - .github/scripts/ci-source-package.ts
   workflow_dispatch:
 
 permissions:
@@ -40,6 +41,30 @@ jobs:
           if [ -n "$PR_NUMBER" ] && gh pr diff "$PR_NUMBER" --name-only | grep -qx 'Formula/herdr-world-rc.rb'; then
             echo 'HERDR_WORLD_PACKAGE=herdr-world-rc' >> "$GITHUB_ENV"
           fi
+      - name: Resolve the exact source tag from the Formula
+        id: source
+        run: |
+          tag="$(ruby -e 'puts File.read("Formula/#{ENV.fetch("HERDR_WORLD_PACKAGE")}.rb")[/version "([^"]+)"/, 1]')"
+          echo "tag=v$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IvoryHeart/herdr-world
+          ref: ${{ steps.source.outputs.tag }}
+          path: world-source
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+      - name: Build the tag locally without release downloads
+        working-directory: world-source
+        env:
+          TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          platform=darwin-arm64
+          if [ "$(uname -m)" = x86_64 ]; then platform=darwin-x64; fi
+          bun ../.github/scripts/ci-source-package.ts "$TAG" "$platform" "$RUNNER_TEMP/baseline"
+          # Keep the actual proposed Formula, changing only URL and digest.
+          ruby -rdigest -e 'path = ARGV[0]; text = File.read(path); archive = Dir[ARGV[1] + "/*.tar.xz"].fetch(0); text = text.gsub(/url "https:\/\/github.com\/IvoryHeart\/herdr-world\/releases\/download\/[^\"]+"/, "url \"file://#{archive}\"").gsub(/sha256 "[a-f0-9]+"/, "sha256 \"#{Digest::SHA256.file(archive).hexdigest}\""); File.write(path, text)' "../Formula/$HERDR_WORLD_PACKAGE.rb" "$RUNNER_TEMP/baseline"
       - name: Install World without a mandatory Herdr formula
         shell: bash
         run: |

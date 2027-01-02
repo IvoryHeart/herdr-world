@@ -36,6 +36,9 @@ class ChannelUpgradeTests(unittest.TestCase):
         config = home / '.config/herdr-world/herdr-world.env'
         definition = (home / '.config/systemd/user/herdr-world.service' if system == 'Linux'
                       else home / 'Library/LaunchAgents/dev.herdr-world.plist')
+        baseline_dir = root / 'baseline'
+        baseline_dir.mkdir()
+        (baseline_dir / 'formula.rb').write_text(f'class HerdrWorld < Formula\nversion "{baseline}"\nurl "file:///synthetic/baseline"\n')
         observations, commands = [], []
         running = None
 
@@ -62,22 +65,19 @@ class ChannelUpgradeTests(unittest.TestCase):
                 self.assertIn(f'version "{version}"', formula.read_text())
                 brew_world.write_text(version)
                 running = version
-            elif args[0] == 'git' and 'log' in args:
-                output = 'synthetic-commit\n'
-            elif args[0] == 'git' and 'show' in args:
-                output = f'class HerdrWorld < Formula\nversion "{baseline}"\n'
             elif args[0] == 'bun' and 'stage-npm-release.ts' in args[1]:
                 manifest = Path(args[3]) / 'npm' / args[4] / 'package.json'
                 manifest.parent.mkdir(parents=True, exist_ok=True)
-                manifest.write_text(json.dumps({'name': '@ivoryheart/herdr-world-' + args[4], 'version': version}))
+                manifest.write_text(json.dumps({'name': '@ivoryheart/herdr-world-' + args[4], 'version': args[2]}))
             elif args[:2] == ['npm', 'pack']:
                 name = Path(args[2]).name
-                package = f'ivoryheart-herdr-world{("-" + name) if name != "launcher" else ""}-{version}.tgz'
+                pack_version = baseline if 'baseline' in args[2] else version
+                package = f'ivoryheart-herdr-world{("-" + name) if name != "launcher" else ""}-{pack_version}.tgz'
                 (Path(args[4]) / package).write_bytes(b'synthetic package')
             elif args[:2] == ['npm', 'install']:
                 binary = Path(args[args.index('--prefix') + 1]) / 'bin/herdr-world'
                 binary.parent.mkdir(parents=True, exist_ok=True)
-                selected = baseline if args[-1] == f'@ivoryheart/herdr-world@{baseline}' else version
+                selected = baseline if args[-1].endswith(f'-{baseline}.tgz') else version
                 binary.write_text(selected)
                 if selected == version:
                     running = version
@@ -109,7 +109,7 @@ class ChannelUpgradeTests(unittest.TestCase):
         with patch.object(channel.Path, 'home', return_value=home), \
                 patch.object(channel.Path, 'cwd', return_value=root / 'source'), \
                 patch.object(channel.platform, 'system', return_value=system), \
-                patch.object(channel, 'service_guard'), patch.object(channel, 'run', side_effect=run), \
+                patch.object(channel, 'service_guard'), patch.object(channel, 'source_baseline', return_value=baseline_dir), patch.object(channel, 'run', side_effect=run), \
                 patch.object(channel, 'health', side_effect=health), \
                 patch.object(channel.http.server, 'ThreadingHTTPServer', return_value=Mock(server_port=1234)), \
                 patch.object(channel.threading, 'Thread'), \

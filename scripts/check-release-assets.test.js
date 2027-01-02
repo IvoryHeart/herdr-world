@@ -163,7 +163,9 @@ describe("Herdr World release boundary", () => {
       ),
     ).jobs.publish;
     expect(JSON.stringify(publisher)).toContain("softprops/action-gh-release@");
-    expect(JSON.stringify(publisher)).toContain("cmp");
+    expect(JSON.stringify(publisher)).toContain("sha256sum");
+    expect(JSON.stringify(publisher)).toContain(".digest");
+    expect(JSON.stringify(publisher)).not.toContain("gh release download");
   });
 
   test("all channels consume the retained verified bundle on publish retries", async () => {
