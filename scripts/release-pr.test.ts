@@ -14,6 +14,42 @@ const workflow = Bun.YAML.parse(
 ) as any;
 const steps = workflow.jobs.prepare.steps;
 
+test("stable and candidate release PRs include the help and docs review before the owner steps", () => {
+  const config = JSON.parse(readFileSync("release-please-config.json", "utf8"));
+  const footer: string = config.packages["."]["pull-request-footer"];
+  expect(footer).toContain("docs/release.md#help-and-docs-review");
+  expect(footer).toContain("Before a release candidate");
+  expect(footer).toContain("**Reviewed range:**");
+  expect(footer).toContain("<last published tag>...<head commit>");
+  for (const surface of [
+    "merged PRs and OpenSpec changes",
+    "Help entries and What's new",
+    "docs/TUTORIAL.md",
+    "README first-run steps",
+    "generated site",
+    "herdr-world skill",
+    "Town master skill once it ships",
+  ])
+    expect(
+      footer
+        .split("\n")
+        .some((line) => line.startsWith("- [ ]") && line.includes(surface)),
+      surface,
+    ).toBe(true);
+  expect(footer).toContain("**Changes and gaps:**");
+  expect(footer).toContain("Help entry or docs section");
+  expect(footer).toContain("no edit is needed");
+  expect(footer).toContain("- [ ] Change:");
+  expect(footer).toContain("docs PR merged before this PR");
+  expect(footer).toContain("Recheck added changes after a refresh");
+  expect(footer).toContain("short, plain wording");
+  expect(footer.indexOf("**Changes and gaps:**")).toBeLessThan(
+    footer.indexOf("Merge this PR, then create its vX.Y.Z tag"),
+  );
+  expect(footer).toContain("Spec impact: none");
+  expect(footer).toContain("Verification impact: none");
+});
+
 test("release dispatch uses the CLI's manifest override, including RC promotion and the default bump", () => {
   const prepare = steps.find(
     (step: any) => step.name === "Prepare the release PR",

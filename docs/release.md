@@ -11,8 +11,9 @@ the pinned release-please CLI's `release-pr` command. Automation never creates t
 
 ## Two owner steps
 
-1. **Merge the release PR.** Review the version/changelog and merge after
-   **Delivery checks** and independent review. Automation opens or refreshes it
+1. **Merge the release PR.** Complete the [help and docs review](#help-and-docs-review),
+   review the version/changelog and merge after **Delivery checks** and independent
+   review. Automation opens or refreshes it
    weekly; **Actions → Release PR → Run workflow** can refresh it sooner.
    The optional `release_as` override accepts `0.3.8-rc.1` for the RC rehearsal.
    It is passed to the CLI's `--release-as` flag for that run only; leaving it
@@ -51,7 +52,7 @@ tap check is a confirmation, not the first test. Pages deploys independently of 
 These are the only owner steps. There are no run IDs, receipts, authorization
 inputs or copied values.
 Write the short notes in `docs/changelog/vX.Y.Z.md` and `docs/releases/vX.Y.Z.md`
-before merging the release PR.
+as part of the review before merging the release PR.
 Release PR puts the changelog file in `CHANGELOG.md` and Release publishes the
 release file; without them the generated notes stay, and a stable release PR says so.
 
@@ -71,6 +72,47 @@ also accepts a package override, but the CLI flag avoids persisting a one-run
 version in the repository. The package's `versioning: "always-bump-patch"`
 configuration selects patch increments by default; minor and major releases
 require an explicit `release_as`.
+
+## Help and docs review
+
+Before making a release candidate, complete the checklist in the release PR.
+Use it for stable releases too. Fix gaps in that PR or in a docs PR merged before
+it; do not make the candidate with open gaps.
+
+1. Record the last **published** release tag and the head commit being reviewed
+   in the PR's **Reviewed range**. Compare those revisions, follow the merged PRs
+   and read their OpenSpec changes, including delivered deltas still active under
+   `openspec/changes/` and changes already archived or synchronized into specs.
+   Do not describe unfinished requirements as shipped features.
+2. List each user-visible change under **Changes and gaps**. Link its Help entry
+   or docs section. If existing guidance is still accurate, link it and say why
+   no edit is needed. Add missing or outdated guidance as unchecked items, then
+   link each fix commit or merged docs PR and check it off.
+3. Review every surface below against those changes. Keep user text short and
+   plain: what someone can do, where to click and what to expect. Remove promises
+   about features or commands the release does not ship.
+
+| Surface | Review |
+| --- | --- |
+| Help and What's new | Read the `*.help.ts` declarations listed in [entries.ts](../web/src/help/entries.ts). Check titles, steps, control locations and `since` versions. What's new in Help and the Town master greeting comes from these entries; check that the release's changes appear for a returning user. |
+| Tutorial | Walk the changed learner steps in [docs/TUTORIAL.md](TUTORIAL.md), including menus and shortcuts. |
+| First run | Check the [README Quick start](../README.md#quick-start) install, launch and first-connection steps. |
+| Release text | Check `docs/changelog/vX.Y.Z.md` and `docs/releases/vX.Y.Z.md` against the same change list; they must agree with Help and What's new. |
+| Generated site | Run `bun run build:site` and review the home, `/help/`, `/tutorial/` and `/features/` pages under `.pages-dist/`, including links and pictures. Fix their sources: `site/`, Help declarations, the tutorial or capability notes. `FEATURES.md` and `.pages-dist/` are generated; do not edit or commit them. |
+| Installed agent skills | Read the [herdr-world skill text](../server/src/cli/world-skill.ts) and its [managed wrapper/version](../server/src/cli/integration.ts), not a local agent's copy. Compare commands, examples and limits with what ships. Once [#1388](https://github.com/IvoryHeart/herdr-world/issues/1388) ships, review the installed Town master skill too. Until then, record it as not shipped. |
+
+Run `bun run help:check` to validate entries, controls, pictures and generated
+Help. When an entry changes, capture only its pictures with
+`HELP_PICTURES_IDS="<entry-id>" bun run help:pictures`, then run
+`bun run help:docs` and rebuild the site. Do not refresh unrelated pictures.
+These checks validate the sources; the change-by-change review establishes
+whether a new feature has an explanation.
+
+The checklist comes from [release-please's PR footer](../release-please-config.json).
+If a refresh rewrites the body, restore the coverage links and gap resolutions
+from the PR edit history, compare the recorded head with the new head and review
+the added changes. Update the reviewed head and close every gap before merging
+and tagging the candidate.
 
 ## What blocks publication
 

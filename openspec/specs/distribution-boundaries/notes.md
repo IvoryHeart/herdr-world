@@ -5,6 +5,11 @@
 **Surfaces:**
 
 - [Two owner release steps](../../../docs/release.md#two-owner-steps) and the native walk cover tested packages and automatic recovery.
+- [Help and docs review](../../../docs/release.md#help-and-docs-review) runs before
+  a candidate or stable release: compare the last published tag with the reviewed
+  head, map each user-visible change to Help or docs, and close the release PR's
+  gap checklist. It includes What's new, learner/first-run steps, release text,
+  the generated site and installed agent skills; Town master joins once shipped.
 - Installers, updates, releases, contributor delivery and the public documentation site.
 - [Homebrew first install](../../../README.md#quick-start): explicitly trust only
   `IvoryHeart/tap/herdr-world` and `IvoryHeart/tap/herdr-world-rc` before installing.
@@ -119,11 +124,11 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `server/src/testing/`
 - `web/src/features/`
 - `web/src/testing/`
-- `release-please-config.json` (patch increments by default; explicit dispatch overrides select minor/major releases)
+- `release-please-config.json` (patch increments by default; explicit dispatch overrides select minor/major releases; release PR footer carries the pre-candidate Help/docs coverage and gap checklist)
 - `.release-please-manifest.json`
 - `version.txt`
 - `scripts/release-plan.ts`
-- `scripts/release-pr.test.ts` (actual workflow shell/config and ephemeral CLI version override; automatic same-repository CI dispatch)
+- `scripts/release-pr.test.ts` (actual workflow shell/config and ephemeral CLI version override; automatic same-repository CI dispatch; required Help/docs review surfaces and gap resolution in the stable/RC PR footer)
 - `scripts/release-pr-notes.ts`, `scripts/release-pr-notes.test.ts` (curated notes: `docs/changelog/vX.Y.Z.md` becomes the release PR's `CHANGELOG.md` section, `docs/releases/vX.Y.Z.md` the GitHub release text in `release.yml`; a stable release without them keeps the generated notes and its release PR description says so)
 - `scripts/release-validation.test.ts` (publisher ordering and tag-only Homebrew release environment; npm keeps OIDC)
 - `scripts/ci-merge-queue.test.ts` (merge-group trigger, Linux graph and queue checkout, exact Delivery checks name, full validation without PR reuse, side-workflow event audit, and static ratchet targets bound to the actual immutable merge parent)
