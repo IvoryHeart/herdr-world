@@ -339,7 +339,10 @@ export async function replayWritePath(
     for (const read of s.src.state.reads.splice(0)) read.release();
     await settle();
     check(s.command()?.state === "sent", "pre-change read settled");
+    // World already started the next read by itself: let it finish too.
     s.src.state.hold = false;
+    for (const read of s.src.state.reads.splice(0)) read.release();
+    await settle();
     await s.world().snapshots.snapshot();
     check(s.worldValue() === "Three", "source change observed");
     check(
