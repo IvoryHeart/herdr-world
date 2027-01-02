@@ -137,6 +137,14 @@ export function createAgentRecords(deps: {
    */
   const pending = new Map<string, AgentObservation[]>();
   let running = false;
+  /** The connection whose observation the writer is committing now. */
+  let writing: string | undefined;
+  /**
+   * World is still recording what a read saw on this connection: a reply
+   * says so instead of publishing its agents as if complete (#1928).
+   */
+  const reading = (connectionId: string) =>
+    writing === connectionId || !!pending.get(connectionId)?.length;
 
   const next = (): [string, AgentObservation] | null => {
     for (const [id, queue] of pending) {
@@ -162,6 +170,7 @@ export function createAgentRecords(deps: {
             !observedNames(before, observation).length)
         )
           continue;
+        writing = id;
         try {
           const changed = await port.observe(deps.adapter(id), observation);
           for (const agent of changed) {
@@ -178,6 +187,8 @@ export function createAgentRecords(deps: {
           if (changed.length) deps.publish();
         } catch (error) {
           deps.log(`World agents not recorded: ${String(error)}`);
+        } finally {
+          writing = undefined;
         }
       }
     } finally {
@@ -308,6 +319,9 @@ export function createAgentRecords(deps: {
         const tabNames = storedTabNames(panes, stored);
         return {
           ...connection,
+          ...(reading(connection.connection_id)
+            ? { agents_reading: true as const }
+            : {}),
           snapshot: {
             ...snapshot,
             tabs: tabNames.size
