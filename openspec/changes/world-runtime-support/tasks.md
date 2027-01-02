@@ -10,7 +10,7 @@
 
 - [x] 2.1 Select tmux while Rex licence is open; prove existing-only endpoint, instance/restart identity, separate occupant and bounded completeness with provider fixtures before claiming Watch.
 - [x] 2.2 Generalise the audited registry/reader/control/publication seams in the same change as that provider; add terminal-free synthetic conformance and retain Herdr/core regression consumers.
-- [x] 2.3 Publish tmux level, narrowed abilities, desk/resources and qualified nested exact-ID source matching once; extend cross-view/CLI cases and capability notes.
+- [x] 2.3 Publish tmux level, narrowed abilities, desk/resources and qualified nested exact-ID source matching once; retain the outer terminal's own controls and original question seat while suppressing duplicates; extend cross-view/CLI cases and capability notes.
 - [ ] 2.3a Deliver the coordinated seven-state migration separately; preserve Herdr/core error-to-blocked in #2045 per the owner decision.
 - [x] 2.4 Deliver each advertised Read/Talk/Drive ability with its conformance cases and model/consumer mapping from conformance.md; prove refusals, ownership and no uncertain replay.
 - [ ] 2.5 Pass focused local checks, full implementation PR CI including verification and independent review; document native/platform evidence and unresolved abilities explicitly.

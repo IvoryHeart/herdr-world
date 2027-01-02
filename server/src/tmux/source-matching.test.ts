@@ -54,6 +54,8 @@ test("nested sources require every identity, process, host and freshness qualifi
       admitted ? "terminal" : "agent",
     );
     if (admitted) {
+      expect(result.connections[0]!.actionable).toBe(true);
+      expect(pane.facts).not.toHaveProperty("action_refusal");
       expect(result.connections[0]!.snapshot!.coverage.agent_panes).toBe(0);
       expect(result.connections[0]!.snapshot!.coverage.status.working).toBe(0);
       expect((pane.facts as { linked_desk: unknown }).linked_desk).toEqual({

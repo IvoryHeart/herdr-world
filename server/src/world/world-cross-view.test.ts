@@ -8231,6 +8231,23 @@ test("a verified nested tmux conversation is one agent and one linked plain term
   const { coalesceNestedTmux } = await import("../tmux/source-matching");
   const { hostAuthority } = await import("../../../shared/worldFacts");
   const { worldDeskForId } = await import("../../../web/src/world/worldObject");
+  const { needsYou } = await import("../../../shared/needsYou");
+  const { runtimeHas } = await import("../../../shared/runtimeAbilities");
+  const ask = {
+    id: "nested-question",
+    at: 1000,
+    question: "Which option?",
+    options: ["First", "Second"],
+    owner_only: false,
+    actor: {
+      label: "Sample agent",
+      verified: true,
+      connection_id: "outer",
+      connection_generation: 1,
+      pane_id: "outer",
+      terminal_id: "outer",
+    },
+  };
   const f = nestedFixture();
   const result = coalesceNestedTmux(f.agents, f.connections, {
     sameHost: () => true,
@@ -8245,6 +8262,7 @@ test("a verified nested tmux conversation is one agent and one linked plain term
     observed_at: 1000,
     connections,
     agents: result.agents,
+    needs_you: needsYou([ask], connections, () => undefined),
   };
   const first = browser(async () => reply),
     second = browser(async () => reply);
@@ -8256,13 +8274,23 @@ test("a verified nested tmux conversation is one agent and one linked plain term
     );
     const outer = world.leaves.find((leaf) => leaf.connectionId === "outer")!;
     expect(outer.kind).toBe("terminal");
-    expect(outer.actionable).toBe(false);
+    expect(outer.actionable).toBe(true);
+    expect(outer.viewOnly).toBeUndefined();
     expect(outer.linkedDesk).toEqual({
       connection_id: "inner",
       terminal_id: "inner",
     });
-    expect(Object.values(outer.capabilities).some(Boolean)).toBe(false);
-    expect(worldDeskForId(world, outer.id)?.connectionId).toBe("inner");
+    expect(outer.capabilities.openTerminal).toBe(true);
+    expect(outer.capabilities.files).toBe(true);
+    expect(outer.capabilities.changes).toBe(true);
+    expect(worldDeskForId(world, outer.id)).toBe(outer);
+    const needs = replica.get().needsYou!;
+    expect(needs.count).toBe(1);
+    expect(needs.byConnection).toEqual({ outer: { asks: 1, blocked: 0 } });
+    const items = needsYouItems(world, [ask], () => false, needs);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.leaf).toBe(outer);
+    expect(runtimeHas(outer.support ?? outer.runtime, "answer")).toBe(true);
     expect(
       projectBoard(world)
         .tabs.flatMap((tab) => tab.panes)

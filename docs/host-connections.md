@@ -157,6 +157,12 @@ Typing, resize, moving, renaming, launch/stop, Chat and Files are absent. Anothe
 attached terminal keeps its size. **Switch off** or **Disconnect** releases only
 World's observers. Host reconnect cannot override the tmux opt-in.
 
+When verified conversation and process evidence identifies tmux inside a Herdr
+terminal, World counts the agent once on its inner tmux desk. The outer Herdr
+terminal keeps its own Terminal, Files and Changes controls; opening it stays in
+Herdr. Questions asked through that Herdr seat remain answerable there, including
+when tmux disconnects. The informational link grants no extra tmux controls.
+
 The saved tmux profile uses `runtime: "tmux"`, `tmux_socket_path` (empty for the
 default socket), `enabled` and `auto_connect` in the existing `connections.json`.
 No new table, data file or browser key is added, no existing Herdr/core profile

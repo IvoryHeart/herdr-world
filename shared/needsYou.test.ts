@@ -68,7 +68,7 @@ test("a question is placed on its original occupant's pane and counted there", (
   expect(set.by_connection).toEqual({ alpha: { asks: 1, blocked: 0 } });
 });
 
-test("a verified nested desk link places its question once on the owning desk", () => {
+test("a nested question stays on its original seat and suppresses duplicate inner attention", () => {
   const outer = host([
     agentPane({
       agent: "",
@@ -91,13 +91,14 @@ test("a verified nested desk link places its question once on the owning desk", 
       kind: "ask",
       ask_id: ask.id,
       at: ask.at,
-      connection_id: "inner",
-      pane_id: "inside",
+      connection_id: "alpha",
+      pane_id: "w1:p1",
     },
   ]);
   expect(result.count).toBe(1);
-  expect(result.by_connection).toEqual({ inner: { asks: 1, blocked: 0 } });
+  expect(result.by_connection).toEqual({ alpha: { asks: 1, blocked: 0 } });
   for (const changed of [
+    { ...outer, stale: true },
     { ...outer, generation: 3, snapshot_generation: 3 },
     host([
       agentPane({
@@ -116,8 +117,11 @@ test("a verified nested desk link places its question once on the owning desk", 
     [outer, { ...inner, stale: true }],
     fingerprint,
   );
-  expect(offline.entries).toEqual([
-    { kind: "ask", ask_id: ask.id, at: ask.at },
+  expect(offline).toEqual(result);
+  expect(needsYou([ask], [outer], fingerprint)).toEqual(result);
+  const noQuestion = needsYou([], [outer, inner], fingerprint);
+  expect(noQuestion.entries).toEqual([
+    { kind: "blocked", connection_id: "inner", pane_id: "inside" },
   ]);
 });
 

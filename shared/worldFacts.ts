@@ -37,8 +37,8 @@ export type WorldLeafFacts = {
   watch_address?: string;
   screen?: { pane: string; occupant: string };
   state_reason?: string;
+  /** Informational inner owner; this terminal retains its own native authority. */
   linked_desk?: { connection_id: string; terminal_id: string };
-  action_refusal?: string;
 };
 
 export type WorldActionCapabilities = {
@@ -293,9 +293,6 @@ export function leafFacts(
     typeof link.terminal_id === "string"
       ? link
       : undefined;
-  const action_refusal = linked_desk
-    ? "Watching only; open the linked agent desk"
-    : undefined;
   if (typeof pane.agent !== "string" || !pane.agent.trim())
     return defined({
       kind: "terminal",
@@ -304,7 +301,6 @@ export function leafFacts(
       screen,
       state_reason,
       linked_desk,
-      action_refusal,
     });
   const metadata = agentListRecord(agents as Row[], pane as never);
   const agent_label = agentLabelOf(pane, metadata);

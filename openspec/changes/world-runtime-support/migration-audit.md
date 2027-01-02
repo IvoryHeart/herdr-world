@@ -49,11 +49,11 @@ their surrounding action gates, where present, still need the Ability treatment.
 | --- | --- | --- |
 | Connections | World runtime catalogue, descriptor, version, level, freshness; provider owns connection | No third Connections implementation; stopped stays stopped; immutable IDs retained |
 | CLI | Same published desks, levels, resources and status; commands resolve exact owner | `connections`, `ls`, `doctor`, summary/spawn claims agree with browser; no default fallback |
-| Town | Published desk/name/status/appearance/placement | Watch desk visible; nested outer terminal is a link; no local status or room derivation |
+| Town | Published desk/name/status/appearance/placement | Watch desk visible; nested outer terminal retains its own controls and an informational link; no local status or room derivation |
 | Board | Same desk identity/counts, World pins/layout | Watch card survives reload; terminal-free selection/control has a clear reason |
 | Desk | Same desk and occupant, independent resources and effective abilities | Conversation-only and screen-only desks work; no Files without folder |
 | Chat | Published conversation binding/Read/Talk, World effects to its owner | Read without send works; exact recipient/question; no guessed agent-read receipt |
-| Needs you | Published questions/attention with source and occupant qualification | Exact open question only once across nested sources; stale answers refused |
+| Needs you | Published questions/attention with source and occupant qualification | Exact open question stays answerable on its original qualified seat, once across nested sources; stale answers refused |
 | Herdr app | Shared `herdr-app` document, native terminal ownership and labels remain external | World room/name/pin/size changes respect their existing source/version/seat rules; no app copy for a third provider |
 
 Spaces, Inspector, search, assistant commands and saved/resumable agents are

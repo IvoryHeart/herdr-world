@@ -119,13 +119,11 @@ export function inspectorAdmits(node: {
   coreControl?: true;
   watch?: unknown;
   screen?: unknown;
-  linkedDesk?: unknown;
   capabilities: Pick<WorldActionCapabilities, "files" | "changes">;
 }): boolean {
   return (
     node.actionable ||
-    (!node.stale &&
-      (node.screen !== undefined || node.linkedDesk !== undefined)) ||
+    (!node.stale && node.screen !== undefined) ||
     isCoreResourceNode(node)
   );
 }
@@ -658,19 +656,10 @@ function* constructHost(
             }
           : {}),
         ...(connection.runtime ? { runtime: connection.runtime } : {}),
-        capabilities: capabilitiesOf(
-          facts.action_refusal ? { state: authority.state } : authority,
-          facts.kind,
-          selectedHost,
-        ),
+        capabilities: capabilitiesOf(authority, facts.kind, selectedHost),
         ...(facts.linked_desk
           ? {
               linkedDesk: facts.linked_desk,
-              actionable: false,
-              viewOnly: facts.action_refusal,
-              coreControl: undefined,
-              watch: undefined,
-              screen: undefined,
             }
           : {}),
         pane,
@@ -750,22 +739,9 @@ function* constructHost(
   };
 }
 
-/** Follow World's published link to its exact owner, never a focused/default terminal. */
-function linkedWorldDesk(
-  world: WorldObject,
-  node: WorldObjectNode | undefined,
-): WorldObjectNode | undefined {
-  if (!node?.linkedDesk) return node;
-  return world.leaves.find(
-    (leaf) =>
-      leaf.connectionId === node.linkedDesk!.connection_id &&
-      leaf.terminalId === node.linkedDesk!.terminal_id &&
-      !leaf.stale,
-  );
-}
-
+/** Open this resource through its own runtime; a nested desk link is informational. */
 export const worldDeskForId = (world: WorldObject, id: string) =>
-  linkedWorldDesk(world, world.nodeById.get(id));
+  world.nodeById.get(id);
 
 export function readWorldObject(
   connections: readonly WorldRuntimeConnection[],

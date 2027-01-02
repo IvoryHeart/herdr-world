@@ -129,6 +129,8 @@ export function coalesceNestedTmux(
           JSON.stringify([connection.connection_id, pane.terminal_id]),
         );
         if (!linked_desk) return pane;
+        // Coalescence removes duplicate agent facts, not this terminal's
+        // native controls or the captured seat of questions asked through it.
         const terminal = {
           ...pane,
           agent: "",

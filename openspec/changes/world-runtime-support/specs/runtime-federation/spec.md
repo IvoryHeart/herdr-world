@@ -130,6 +130,11 @@ equality.
   agent process with verified exact conversation evidence
 - **THEN** tmux owns that agent's desk; the outer Herdr terminal remains a plain
   terminal linking to it, without duplicate agent counts or questions
+- **AND** the outer terminal retains Herdr's own plain-terminal controls, Files
+  and Changes; opening it stays on that Herdr terminal
+- **AND** an open question asked through Herdr stays on its original qualified
+  Herdr seat and remains answerable there, even if tmux becomes unavailable;
+  its placement suppresses duplicate blocked attention on the linked inner pane
 - **AND** without exact conversation evidence World does not guess a merge; nesting
   does not authorize relaying agent controls through the outer terminal
 

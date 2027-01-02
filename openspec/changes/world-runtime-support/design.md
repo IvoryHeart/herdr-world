@@ -120,7 +120,11 @@ harness server enriches that desk; it never supplies a hidden failover send rout
 
 For tmux inside Herdr, Herdr owns its outer plain terminal; tmux owns the inner
 agent desk. Publish a link and suppress duplicate agent/attention counts only
-after exact evidence. Multiple windows onto one native terminal are placements,
+after exact evidence. The link is informational: opening the outer terminal
+keeps Herdr's own plain-terminal authority, Files and Changes. An open question
+asked through Herdr stays on its original qualified Herdr seat and retains its
+existing answer path; only duplicate inner blocked attention is suppressed.
+Neither a link nor tmux disconnection revokes that outer authority. Multiple windows onto one native terminal are placements,
 not conversations. A LangGraph thread is the desk and its run is current work;
 an assistant/configuration is part of occupant identity, not a fake process.
 
@@ -208,7 +212,9 @@ advertising Chat. A nested link needs an exact namespaced conversation, same hos
 one strong inner process owner, and an outer foreground tmux client PID listed by
 that server. Otherwise it remains unmerged. World publishes the link and removes
 the outer agent/attention count once; views never infer it. The outer plain
-terminal's link opens the inner owner's generation, never relays agent controls.
+terminal keeps its own Herdr controls and open target; the link grants no tmux
+controls. Questions stay on their original qualified seat, suppressing duplicate
+inner blocked attention without changing their answer route.
 
 The native version exercised locally is tmux 3.4 on Linux. It has no admitted
 pane_program_state report, so live status is unknown. Structured format fixtures

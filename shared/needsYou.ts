@@ -184,12 +184,12 @@ export function needsYou(
       const target = owner?.snapshot?.panes.find(
         (row) => row.terminal_id === link.terminal_id,
       );
-      if (!owner || !target) return null;
-      linkedQuestions.add(paneOf(owner.connection_id, String(target.pane_id)));
-      return {
-        connection_id: owner.connection_id,
-        pane_id: String(target.pane_id),
-      };
+      // A link suppresses duplicate attention, never changes the asking seat
+      // or borrows the inner runtime's authority to answer an outer question.
+      if (owner && target)
+        linkedQuestions.add(
+          paneOf(owner.connection_id, String(target.pane_id)),
+        );
     }
     return {
       connection_id: connection.connection_id,

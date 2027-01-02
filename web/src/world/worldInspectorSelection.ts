@@ -202,7 +202,7 @@ export function worldDeskOpening(
   return { node, opened: requested ?? defaultOpenView(node) ?? "terminal" };
 }
 
-/** Preview follows the same published owner link as opening, without runtime focus. */
+/** Preview opens the same resource as opening, without runtime focus. */
 export async function previewWorldDesk(
   world: WorldObject,
   id: string,

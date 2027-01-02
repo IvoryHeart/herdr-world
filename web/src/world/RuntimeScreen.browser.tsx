@@ -116,50 +116,78 @@ async function run() {
     viewOnly: "Watching only",
     screen,
   } as WorldLeafObject;
-  flushSync(() =>
-    root.render(
-      <NeedsYouMessage
-        item={{
-          kind: "asks",
-          key: "ask:sample",
-          leaf,
-          ask: {
-            id: "sample",
-            at: 1,
-            question: "Which option?",
-            options: ["First", "Second"],
-            owner_only: false,
-            actor: { label: "Sample agent", verified: true },
-          },
-        }}
-        now={1}
-        focused={false}
-        stop={null}
-        onChat={() => {
-          writes++;
-        }}
-        onOpenTerminal={() => {}}
-        onAnswer={async () => {
-          writes++;
-          return null;
-        }}
-        onDismiss={async () => null}
-        onReviewed={async () => false}
-      />,
-    ),
-  );
+  const renderQuestion = (leaf: WorldLeafObject) =>
+    flushSync(() =>
+      root.render(
+        <NeedsYouMessage
+          item={{
+            kind: "asks",
+            key: "ask:sample",
+            leaf,
+            ask: {
+              id: "sample",
+              at: 1,
+              question: "Which option?",
+              options: ["First", "Second"],
+              owner_only: false,
+              actor: { label: "Sample agent", verified: true },
+            },
+          }}
+          now={1}
+          focused={false}
+          stop={null}
+          onChat={() => {
+            writes++;
+          }}
+          onOpenTerminal={() => {}}
+          onAnswer={async () => {
+            writes++;
+            return null;
+          }}
+          onDismiss={async () => null}
+          onReviewed={async () => false}
+        />,
+      ),
+    );
+  renderQuestion(leaf);
   check(
     host.textContent!.includes("Which option?") &&
       host.textContent!.includes("Watching only"),
-    "linked question lost its read-only explanation",
+    "tmux question lost its read-only explanation",
   );
   check(
     !host.querySelector(
       "input, textarea, [contenteditable], .needs-you-replies, .needs-you-chat",
     ),
-    "linked tmux question offered an answer or Chat",
+    "tmux question offered an answer or Chat",
   );
-  check(writes === 0, "rendering a linked question sent a control");
+  check(writes === 0, "rendering a tmux question sent a control");
+  const outer = {
+    ...leaf,
+    id: "outer",
+    kind: "terminal",
+    runtime: "herdr",
+    actionable: true,
+    viewOnly: undefined,
+    screen: undefined,
+    linkedDesk: { connection_id: "fixture", terminal_id: "inside" },
+  } as WorldLeafObject;
+  renderQuestion(outer);
+  check(
+    !host.textContent!.includes("Watching only"),
+    "Herdr question became watching-only",
+  );
+  check(
+    Boolean(host.querySelector(".needs-you-replies")),
+    "Herdr question lost its answer controls",
+  );
+  const reply = Array.from(
+    host.querySelectorAll<HTMLButtonElement>("button"),
+  ).find((button) => button.textContent === "First");
+  check(reply && !reply.disabled, "Herdr quick answer is unavailable");
+  reply?.click();
+  await changed(() => writes === 1);
+  check(writes === 1, "Herdr answer was not submitted once");
   flushSync(() => root.unmount());
   check(timers.size === 0, "closing left a scheduled read");
 }

@@ -243,8 +243,10 @@ reason. It never comes from the screen. Herdr/core retain their current status
 mapping. Exact process-bound conversation evidence can link a nested tmux agent
 to its outer client: same host, exact namespaced ID, unique inner process owner
 and native client PID all have to agree. World publishes that link and the one
-agent count; opening the link selects the inner owner, never an alternate control
-route. Without those facts World does not guess a merge.
+agent count. The outer plain terminal keeps Herdr's own controls, Files, Changes
+and open target; the link grants no tmux controls. An open question stays on its
+original qualified Herdr seat and remains answerable there, with duplicate inner
+blocked attention suppressed. Without those facts World does not guess a merge.
 
 The [conformance plan](../openspec/changes/world-runtime-support/conformance.md)
 and verification mappings retain native and CI limits. The isolated Linux native
