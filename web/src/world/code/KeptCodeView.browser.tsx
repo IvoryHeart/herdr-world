@@ -105,6 +105,7 @@ const client: IdeClient = {
   disable: async () => ideStatus,
   configure: async () => ideStatus,
   open: async () => ({ ok: true, instance }),
+  reveal: async () => ({ ok: true }),
   stop: async () => ideStatus,
   forget: async () => ideStatus,
   subscribe: () => () => {},

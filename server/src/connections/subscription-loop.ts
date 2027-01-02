@@ -1,3 +1,9 @@
+import { systemScheduler, type Scheduler } from "../service/clock";
+import {
+  authenticationRetryDelay,
+  isSshAuthenticationFailure,
+} from "../utils/auth-retry";
+
 export type EventSubscription = {
   ready: Promise<void>;
   closed: Promise<void>;
@@ -28,11 +34,15 @@ function errorFrom(value: unknown): Error {
 export function createEventSubscriptionLoop(args: {
   subscribe: () => EventSubscription;
   retryDelayMs?: number;
+  scheduler?: Scheduler;
+  random?: () => number;
   onReady?: () => void;
   onSubscribeError?: (error: Error) => void;
   onSubscriptionClosed?: () => void;
 }): EventSubscriptionLoop {
   const retryDelayMs = args.retryDelayMs ?? 2000;
+  const scheduler = args.scheduler ?? systemScheduler;
+  let authAttempts = 0;
   let generationSequence = 0;
   let generation: Generation | null = null;
   let running = false;
@@ -96,12 +106,19 @@ export function createEventSubscriptionLoop(args: {
     ]);
   }
 
-  function waitForRetry(expected: Generation): Promise<void> {
-    if (!current(expected) || retryDelayMs <= 0) return Promise.resolve();
+  function waitForRetry(expected: Generation, error?: Error): Promise<void> {
+    const delayMs = isSshAuthenticationFailure(error)
+      ? authenticationRetryDelay(
+          authAttempts++,
+          30_000,
+          args.random ?? Math.random,
+        )
+      : retryDelayMs;
+    if (!current(expected) || delayMs <= 0) return Promise.resolve();
     return new Promise((resolve) => {
-      const timer = setTimeout(finish, retryDelayMs);
+      const timer = scheduler.schedule(finish, delayMs);
       function finish() {
-        clearTimeout(timer);
+        timer.cancel();
         if (wakeRetry === finish) wakeRetry = null;
         resolve();
       }
@@ -118,7 +135,7 @@ export function createEventSubscriptionLoop(args: {
       } catch (error) {
         if (!current(expected)) return;
         reportError(error);
-        await waitForRetry(expected);
+        await waitForRetry(expected, errorFrom(error));
         continue;
       }
 
@@ -131,7 +148,7 @@ export function createEventSubscriptionLoop(args: {
         }
         if (!current(expected) || ready.status === "cancelled") return;
         reportError(ready.error);
-        await waitForRetry(expected);
+        await waitForRetry(expected, ready.error);
         continue;
       }
 
@@ -139,6 +156,7 @@ export function createEventSubscriptionLoop(args: {
         closeSubscription(subscription, false);
         return;
       }
+      authAttempts = 0;
       notify(args.onReady);
 
       const closed = await settle(subscription.closed, expected);
@@ -150,13 +168,17 @@ export function createEventSubscriptionLoop(args: {
       } else {
         notify(args.onSubscriptionClosed);
       }
-      await waitForRetry(expected);
+      await waitForRetry(
+        expected,
+        closed.status === "rejected" ? closed.error : undefined,
+      );
     }
   }
 
   function start() {
     if (running || loopTask) return;
     running = true;
+    authAttempts = 0;
     stopTask = null;
     const expected = newGeneration();
     generation = expected;

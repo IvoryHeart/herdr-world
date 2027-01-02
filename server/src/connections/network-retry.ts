@@ -71,7 +71,20 @@ export type RetryState = {
   wanted: boolean;
   enabled: boolean;
   attempt: number;
+  authAttempt: number;
   token: number;
   retryTimer: RetryTimer | null;
   stableTimer: RetryTimer | null;
 };
+
+export function createRetryState(): RetryState {
+  return {
+    wanted: false,
+    enabled: false,
+    attempt: 0,
+    authAttempt: 0,
+    token: 0,
+    retryTimer: null,
+    stableTimer: null,
+  };
+}

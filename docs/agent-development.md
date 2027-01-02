@@ -84,8 +84,11 @@ the workflow entry points. Use those skill names instead of legacy `/opsx:*` com
 
 Use the [capture helper and five-viewport recipe](SCREENSHOTS.md#pr-screenshot-viewports)
 for Town, Board and Desk evidence. Start a disposable synthetic fixture and its own
-Chrome with a dynamic CDP port, then run `bun scripts/capture-world.ts` with that
-port. The entry takes the shared browser queue. Never use fixed settlement sleeps
+Chrome with a dynamic CDP port and `--password-store=basic`, then run `bun scripts/capture-world.ts` with that
+port. Every ad-hoc headless Chrome run must pass `--password-store=basic` to avoid
+desktop keyring prompts. Test and capture scripts use the shared
+`scripts/testing/browser-session.ts` launcher and its keyring-safe flags.
+The entry takes the shared browser queue. Never use fixed settlement sleeps
 or a direct screenshot call for PR assets. Supply the fixture's expected-content
 selector for populated scenes; empty Board/Desk captures may omit it.
 

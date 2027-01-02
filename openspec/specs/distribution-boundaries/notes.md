@@ -4,7 +4,7 @@
 
 **Surfaces:**
 
-- [Three owner release steps](../../../docs/release.md#three-owner-steps) and the native walk cover tested packages and automatic recovery.
+- [Two owner release steps](../../../docs/release.md#two-owner-steps) and the native walk cover tested packages and automatic recovery.
 - Installers, updates, releases, contributor delivery and the public documentation site.
 - [Homebrew first install](../../../README.md#quick-start): explicitly trust only
   `IvoryHeart/tap/herdr-world` and `IvoryHeart/tap/herdr-world-rc` before installing.
@@ -132,7 +132,7 @@ history update; headroom summaries expose exact bytes/file deltas and budget edi
 - `scripts/dependabot-event.ts` (GitHub event sender and PR author identity gate)
 - `scripts/check-privacy.ts`, `scripts/check-privacy.test.ts`, `scripts/check-privacy-identity.test.ts` (commit identities, Roamgate exemptions), `scripts/check-privacy-metadata.test.ts` (commit messages, PR titles and bodies, pre-push hook), shared `scripts/check-privacy.fixture.ts` (introduced-commit and metadata scanning; PR events exclude published main history even when the event base is stale, retaining deleted-leak checks and strict fallback without the main ref)
 - `scripts/dependabot-policy.test.ts` (bot impact-line exemption, exact metadata identities, retained privacy and test scope)
-- `scripts/release-publication.test.ts`
+- `scripts/release-publication.test.ts` (publication recovery; `release.yml`'s `homebrew-pr` tap merge: waits up to 60 minutes for both `Herdr reuse` macOS checks on the head whose tap files match the tested ones, squash-merges at that head commit, leaves the PR open on failure, cancellation, timeout or drift, reuses the proposal on reruns and skips an already merged Formula; driven by a test clock)
 - `scripts/release-seal.ts` (seal record of every contract job's result; Release reuses retained bytes only from an all-green record of the same run)
 - `herdr-plugin.toml`
 - `scripts/install-plugin.ps1`

@@ -631,7 +631,7 @@ Use `fix:` or `feat:` PR titles for user-facing changes and squash merge them.
 Release-please keeps one reviewed release PR current, updating `herdr-plugin.toml`,
 its simple-strategy version metadata and `CHANGELOG.md`; do not add fragments or
 edit the changelog by hand. Tag the merged release before the next release-please
-run. See [the three owner release steps](docs/release.md#three-owner-steps).
+run. See [the two owner release steps](docs/release.md#two-owner-steps).
 
 Main checks existing immutable PR evidence without running heavy checks. Missing
 or failed evidence stays visible in one main-red issue; no automatic revert PR
