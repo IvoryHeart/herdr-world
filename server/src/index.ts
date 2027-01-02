@@ -63,7 +63,7 @@ const cliResult = await runCli(
   cliCommandList,
 );
 if (cliResult === CONTINUE_TO_SERVER) {
-  // `service run <env>` loaded the service environment; start the listener.
+  // `service run [env]` selected foreground startup; start the listener.
   process.argv.splice(2);
 } else if (cliResult !== null) {
   process.exit(cliResult);

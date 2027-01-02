@@ -35,10 +35,7 @@ export function ownsServiceExecutable(
     );
 }
 
-export function commandContainsArgument(
-  command: string,
-  argument: string,
-): boolean {
+function commandContainsArgument(command: string, argument: string): boolean {
   let offset = 0;
   while (offset < command.length) {
     const index = command.indexOf(argument, offset);

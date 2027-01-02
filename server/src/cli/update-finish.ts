@@ -1,7 +1,5 @@
-import {
-  ownsHomebrewService,
-  ownsServiceExecutable,
-} from "../config/service-executable";
+import { unchangedServiceDefinition } from "../config/service-start";
+import { ownsServiceExecutable } from "../config/service-executable";
 import { runServiceCommand } from "../config/service-manager";
 import { serviceRuntime } from "./service-context";
 import { existsSync, readFileSync } from "node:fs";
@@ -41,12 +39,8 @@ export function restartServiceUsing(
     );
     return EXIT_OK;
   }
-  if (!status.installed || !status.active) {
-    context.log(
-      status.installed
-        ? "The managed service is not running; it was not restarted."
-        : "No managed service is installed; it was not restarted.",
-    );
+  if (!status.installed) {
+    context.log("No managed service is installed; it was not restarted.");
     context.log(
       "Restart any running herdr-world process to use the new version.",
     );
@@ -61,34 +55,40 @@ export function restartServiceUsing(
     );
     return EXIT_FAILURE;
   }
-  if (ownsHomebrewService(executable, definition)) {
-    // Homebrew calls finalization before pruning the old keg. Re-register with
-    // opt while the old process is still alive, then start the new executable.
-    const installed = runServiceCommand(["service", "install"], {
-      runtime: serviceRuntime(context.runtime),
-      runCommand: context.runCommand,
-      log: context.log,
-      error: context.error,
-    });
-    return typeof installed === "number" ? installed : EXIT_FAILURE;
-  }
   if (!ownsServiceExecutable(executable, definition)) {
     context.log(
       `The managed service runs a different executable (${status.definition}); it was not restarted.`,
     );
+    if (status.migrationHint) context.log(status.migrationHint);
     return EXIT_OK;
   }
-  const code = restartRunningService(context);
-  if (code === 0) context.log("Restarted the service.");
-  else if (code === null)
+  if (context.runtime.platform === "win32") {
+    return restartRunningService(context) ?? EXIT_OK;
+  }
+  const platform = resolveServicePlatform(context.runtime.platform);
+  const paths = resolveServicePaths(
+    platform,
+    context.runtime.homeDir,
+    context.runtime.appDataDir,
+  );
+  if (!unchangedServiceDefinition(definition, platform, paths)) {
+    context.log(`Preserved edited service definition: ${status.definition}`);
+    if (status.migrationHint) context.log(status.migrationHint);
+    return EXIT_OK;
+  }
+  const code = runServiceCommand(["service", "install", "--automatic"], {
+    runtime: serviceRuntime(context.runtime),
+    runCommand: context.runCommand,
+    captureCommand: context.captureCommand,
+    log: context.log,
+    error: context.error,
+  });
+  if (code === 0 && status.active) context.log("Restarted the service.");
+  else if (code !== 0)
     context.log(
-      "The managed service stopped before restart; it was not restarted.",
+      "The managed service restart failed; run `herdr-world service install` to retry.",
     );
-  else
-    context.log(
-      "The managed service restart failed; run `herdr-world service restart` to retry.",
-    );
-  return code ?? EXIT_OK;
+  return typeof code === "number" ? code : EXIT_FAILURE;
 }
 
 /** Complete a World replacement without resolving or downloading another release. */

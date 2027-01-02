@@ -10,7 +10,7 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>set -a; if [ -f "$HOME/.config/herdr-world/herdr-world.env" ]; then . "$HOME/.config/herdr-world/herdr-world.env"; fi; set +a; exec "$HOME/.local/bin/herdr-world"</string>
+    <string>set -a; if [ -f "$HOME/.config/herdr-world/herdr-world.env" ]; then . "$HOME/.config/herdr-world/herdr-world.env"; fi; set +a; exec "$HOME/.local/bin/herdr-world" service run /dev/null</string>
   </array>
 
   <key>RunAtLoad</key>

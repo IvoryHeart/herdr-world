@@ -81,9 +81,9 @@ herdr --session preview-example
 Then start World from the worktree; choose an unused port other than 8787/8788:
 
 ```bash
-PORT=8799 HERDR_WORLD_DATA_DIR="$PWD/.agents/preview-data" \
-  bun server/src/index.ts --host 127.0.0.1 --session preview-example \
-  --public-dir ./server/public
+HOST=127.0.0.1 PORT=8799 HERDR_WORLD_DATA_DIR="$PWD/.agents/preview-data" \
+  HERDR_SESSION=preview-example PUBLIC_DIR=./server/public \
+  bun server/src/index.ts service run
 ```
 
 Open the printed login URL in a separate browser profile. Keep only the synthetic

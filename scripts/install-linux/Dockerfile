@@ -1,6 +1,6 @@
 ARG INSTALL_TEST_BASE
 FROM ${INSTALL_TEST_BASE}
-COPY scenarios.py boot.py /opt/install-test/
+COPY scenarios.py service_start.py boot.py /opt/install-test/
 COPY curl.py /usr/local/bin/curl
 RUN chmod 755 /usr/local/bin/curl
 ENV HOME=/home/tester USER=tester XDG_RUNTIME_DIR=/run/user/1000 \

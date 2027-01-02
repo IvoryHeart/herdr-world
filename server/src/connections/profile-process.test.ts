@@ -46,8 +46,8 @@ const controlCalls = new Map<string, string[]>();
 
 function worldServerCommand(): string[] {
   return Bun.env.HERDR_WORLD_TEST_BINARY
-    ? [Bun.env.HERDR_WORLD_TEST_BINARY]
-    : [process.execPath, "server/src/index.ts"];
+    ? [Bun.env.HERDR_WORLD_TEST_BINARY, "service", "run"]
+    : [process.execPath, "server/src/index.ts", "service", "run"];
 }
 
 function isolatedSshPath(root: string): string {
@@ -1187,12 +1187,15 @@ test("production routing bootstraps only a verified empty session and serializes
     "HERDR_SESSION",
   ])
     delete env[key];
-  const child = Bun.spawn([process.execPath, "server/src/index.ts"], {
-    cwd: join(import.meta.dir, "../../.."),
-    env,
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const child = Bun.spawn(
+    [process.execPath, "server/src/index.ts", "service", "run"],
+    {
+      cwd: join(import.meta.dir, "../../.."),
+      env,
+      stdout: "pipe",
+      stderr: "ignore",
+    },
+  );
   const browsers: WebSocket[] = [];
   try {
     const port = await bridgeListeningPort(child.stdout);

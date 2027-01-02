@@ -130,6 +130,16 @@ export function renderSystemdService(
   configPath: string,
   preservedExecStart?: string,
 ): string {
+  const escaped = escapeSystemdExecPath(binaryPath);
+  const bare = new Set([
+    binaryPath,
+    escaped,
+    `"${binaryPath.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`,
+  ]);
+  const command =
+    preservedExecStart && !bare.has(preservedExecStart)
+      ? preservedExecStart
+      : `${escaped} service run /dev/null`;
   return `# ${GENERATED_MARKER}
 [Unit]
 Description=Herdr World
@@ -139,7 +149,7 @@ After=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-${escapeSystemdExecPath(configPath)}
-ExecStart=${preservedExecStart ?? escapeSystemdExecPath(binaryPath)}
+ExecStart=${command}
 Restart=always
 RestartSec=2
 TimeoutStopSec=15
@@ -185,7 +195,7 @@ export function renderLaunchdService(
   const programArguments = [
     "/bin/sh",
     "-c",
-    'set -a; if [ -f "$1" ]; then . "$1"; fi; set +a; exec "$2"',
+    'set -a; if [ -f "$1" ]; then . "$1"; fi; set +a; exec "$2" service run /dev/null',
     "herdr-world-service",
     paths.config,
     binaryPath,

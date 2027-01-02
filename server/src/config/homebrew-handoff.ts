@@ -15,6 +15,7 @@ import {
   resolveServicePlatform,
   SERVICE_LABEL,
 } from "./service-definitions";
+import { serviceStart, unchangedServiceDefinition } from "./service-start";
 import { ownsHomebrewService } from "./service-executable";
 
 // Homebrew runs a formula's post-install steps in a sandbox that cannot read
@@ -286,23 +287,24 @@ export async function movePinnedHomebrewService(options: {
   const keg = homebrewKeg(executable);
   if (!keg) return null;
   let definition: string;
+  let paths;
+  const platform = resolveServicePlatform(options.platform);
   try {
-    const platform = resolveServicePlatform(options.platform);
     if (platform === "windows-task") return null;
-    definition = readFileSync(
-      resolveServicePaths(platform, options.homeDir).definition,
-      "utf8",
-    );
+    paths = resolveServicePaths(platform, options.homeDir);
+    definition = readFileSync(paths.definition, "utf8");
   } catch {
     return null;
   }
   if (
     !ownsHomebrewService(executable, definition) ||
-    definition.includes(homebrewOptExecutable(keg))
+    !unchangedServiceDefinition(definition, platform, paths!) ||
+    (definition.includes(homebrewOptExecutable(keg)) &&
+      serviceStart(definition, platform).startMode === "service-run")
   )
     return null;
   options.log(
-    "The service names an older Homebrew keg; moving it to the stable opt path.",
+    "Moving the generated service to the stable opt path and service run.",
   );
   const install =
     options.install ??

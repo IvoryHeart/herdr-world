@@ -191,6 +191,13 @@ function serviceChecks(context: CliContext): Check[] {
             hint: "Run `herdr-world service logs` to see why, then `herdr-world service restart`.",
           },
   );
+  if (status.installed)
+    checks.push({
+      name: "Service start",
+      status: status.startMode === "service-run" ? "ok" : "warn",
+      detail: `${status.startMode}: ${status.startCommand ?? "unrecognized start"}`,
+      hint: status.migrationHint,
+    });
   return checks;
 }
 
@@ -250,7 +257,7 @@ async function listenerCheck(
         name: "Listener",
         status: "warn",
         detail: `nothing answers at ${url}`,
-        hint: "Start it with `herdr-world service install`, or run `herdr-world`.",
+        hint: "Start it with `herdr-world service install`, or run `herdr-world service run`.",
       };
 }
 

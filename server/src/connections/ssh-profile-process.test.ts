@@ -95,8 +95,8 @@ const sshFakes: ReturnType<typeof createInProcessSsh>[] = [];
 
 function worldServerCommand(): string[] {
   return Bun.env.HERDR_WORLD_TEST_BINARY
-    ? [Bun.env.HERDR_WORLD_TEST_BINARY]
-    : [process.execPath, "server/src/index.ts"];
+    ? [Bun.env.HERDR_WORLD_TEST_BINARY, "service", "run"]
+    : [process.execPath, "server/src/index.ts", "service", "run"];
 }
 
 afterEach(async () => {

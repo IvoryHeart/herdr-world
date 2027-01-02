@@ -7,7 +7,7 @@ After=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-%h/.config/herdr-world/herdr-world.env
-ExecStart=%h/.local/bin/herdr-world
+ExecStart=%h/.local/bin/herdr-world service run /dev/null
 Restart=always
 RestartSec=2
 TimeoutStopSec=15

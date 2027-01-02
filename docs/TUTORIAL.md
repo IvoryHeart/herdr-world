@@ -60,7 +60,7 @@ Your shells and agents
 2. Start World and leave it running:
 
    ```bash
-   herdr-world
+   herdr-world service run
    ```
 
    Using the Herdr plugin instead? Start it with its
@@ -720,7 +720,7 @@ Phone (on Tailscale) --HTTPS--> Tailscale Serve --> 127.0.0.1:8787 --> World -->
 
    ```bash
    HERDR_WORLD_PUBLIC_ORIGIN=https://machine-name.tailnet-name.ts.net \
-     herdr-world --host 127.0.0.1 --port 8787
+     HOST=127.0.0.1 PORT=8787 herdr-world service run
    ```
 
    Running World as a service? Add that line to its environment file and

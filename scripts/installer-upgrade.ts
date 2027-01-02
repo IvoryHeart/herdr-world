@@ -326,10 +326,14 @@ export async function exerciseRuntime(
   env: NodeJS.ProcessEnv,
   previousCookie?: string,
   cookieStatus = 200,
-  args: string[] = [],
+  args: string[] = ["service", "run"],
   rangerVersion?: string,
 ) {
-  const child = Bun.spawn([binary, ...args], {
+  const emptyFile = join(cwd, "service-run-empty.env");
+  writeFileSync(emptyFile, "", { mode: 0o600 });
+  const launchArgs =
+    args[0] === "service" && args[1] === "run" ? [...args, emptyFile] : args;
+  const child = Bun.spawn([binary, ...launchArgs], {
     cwd,
     env,
     stdout: "pipe",
