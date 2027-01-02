@@ -114,6 +114,35 @@ describe("herdr-world config", () => {
     expect(existsSync(cli.configPath)).toBe(false);
   });
 
+  test("sets the usage-ping off switch and collector address, refusing others", async () => {
+    cli = createTestCli();
+    for (const bad of [
+      "HERDR_WORLD_USAGE_PING=on",
+      "HERDR_WORLD_USAGE_PING_URL=http://collector.example.com/ping",
+      "HERDR_WORLD_USAGE_PING_URL=https://collector.example.com/ping?id=1",
+    ])
+      expect(await runCli(["config", "set", bad], cli.context)).toBe(
+        EXIT_USAGE,
+      );
+    expect(existsSync(cli.configPath)).toBe(false);
+    expect(
+      await runCli(
+        [
+          "config",
+          "set",
+          "HERDR_WORLD_USAGE_PING=off",
+          "HERDR_WORLD_USAGE_PING_URL=https://collector.example.com/ping",
+        ],
+        cli.context,
+      ),
+    ).toBe(EXIT_OK);
+    const contents = readFileSync(cli.configPath, "utf8");
+    expect(contents).toContain("HERDR_WORLD_USAGE_PING=off\n");
+    expect(contents).toContain(
+      "HERDR_WORLD_USAGE_PING_URL=https://collector.example.com/ping\n",
+    );
+  });
+
   test("validates the whole file, so TLS halves must be set together", async () => {
     cli = createTestCli();
     expect(

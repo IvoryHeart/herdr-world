@@ -1,0 +1,62 @@
+.usage-ping-card,
+.usage-ping-page {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.usage-ping-page {
+  padding: 8px;
+}
+
+.usage-ping-card {
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, currentColor);
+  border-radius: 8px;
+}
+
+.usage-ping-card h3,
+.usage-ping-card p,
+.usage-ping-page p {
+  margin: 0;
+}
+
+.usage-ping-card h3 {
+  font-size: 13px;
+}
+
+.usage-ping-state {
+  font-weight: 600;
+}
+
+.usage-ping-hint {
+  color: var(--muted);
+}
+
+.usage-ping-error {
+  color: var(--danger, #c0392b);
+}
+
+.usage-ping-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.usage-ping-switch {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.usage-ping-preview pre {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel-2, rgb(127 127 127 / 12%));
+  font-size: 11px;
+  white-space: pre-wrap;
+}

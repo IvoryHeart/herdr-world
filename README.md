@@ -223,6 +223,17 @@ Herdr World controls terminals and modifies real files. Keep the default loopbac
 binding. Every listener requires login with a 8–1024-character configured password (15+ recommended)
 or a generated persistent token; read [SECURITY.md](./SECURITY.md) before allowing another device access.
 
+### What World sends
+
+Nothing, unless you say yes. World can send one short "I'm running" note a day
+with its version, the system type, how it was installed and how many days it ran
+this week: no name, address, path, agent or project. It asks once in Settings
+(**See what would be sent** shows the exact note); change it any time in
+**Settings → This World → Privacy**. No collector address ships, so nothing is
+sent until one is set with `HERDR_WORLD_USAGE_PING_URL`, and
+`HERDR_WORLD_USAGE_PING=off` turns it off for good. Details:
+[SECURITY.md](./SECURITY.md#what-world-sends).
+
 ## License
 
 Code: [MIT](./LICENSE). Bundled dependencies, fonts and brand assets retain their
