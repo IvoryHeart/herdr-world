@@ -12,6 +12,7 @@ import {
   type HelpEntry,
 } from "./helpEntry";
 import type { HelpTab } from "./helpEvents";
+import { TellUs } from "./TellUs";
 import "./helpPanel.css";
 
 export const HELP_SITE_URL = "https://herdr.world/help/";
@@ -95,6 +96,9 @@ export function HelpPanel({
             {missed.title} is not on this screen. Where: {missed.where}.
           </p>
         ) : null}
+        {/* What's new leads with Tell us (#1998); other tabs keep it at
+            the foot, under the help site. */}
+        {tab === "new" ? <TellUs className="help-tell-us-news" /> : null}
         <ul className="help-panel-entries" role="tabpanel">
           {entries.map((entry) => {
             const heading =
@@ -120,6 +124,7 @@ export function HelpPanel({
             All help on herdr.world
           </a>
         </p>
+        {tab === "new" ? null : <TellUs />}
       </div>
     </div>,
     document.body,

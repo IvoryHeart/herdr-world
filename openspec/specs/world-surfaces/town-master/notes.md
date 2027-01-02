@@ -21,6 +21,7 @@
 - `web/src/world/TownMasterGreetingHost.tsx`
 - `web/src/features/town-master/TownMasterCard.tsx`, `web/src/features/town-master/TownMasterFigure.tsx`, `web/src/features/town-master/mount.tsx` (Town slot figure; shared greeting panel)
 - `web/src/world/townMasterGreeting.ts`
+- `web/src/help/TellUs.tsx` (Tell us you use World, in help and the greeting's What's new)
 - `web/src/world/town/townMaster.ts`
 - `server/src/cli/world-skill.ts` (the agent guide's **If you hold the Town
   master seat** section; raise `WORLD_SKILL_VERSION` in
@@ -33,6 +34,7 @@
 - `web/src/world/town/useTownMaster.test.ts`
 - `web/src/world/HostsFilter.cold.quick.browser.test.ts`
 - `web/src/world/townMasterGreeting.test.ts`
+- `web/src/world/TellUs.quick.browser.test.ts`
 - `web/src/features/town-master/TownMasterCard.test.ts`, `web/src/features/FeatureHosts.test.ts`, `web/src/features/index.quick.browser.test.ts`
 - `web/src/world/town/townMaster.test.ts`
 
@@ -72,6 +74,14 @@
   **Menu → Help → What's new**. Testing switch:
   `?whatsNewSince=0.3.0` shows what is new after 0.3.0, `?whatsNewSince=new`
   the first-run path; the address drops the parameter at once.
+- **Using World? Tell us**: a small line atop help's **What's new** (at the
+  foot of help's other tabs) and of the greeting's **What's new**. Its first
+  link opens the community Discord (`DISCORD_INVITE`), its second the Show and
+  tell discussions (the pinned "Using World? Tell us" sits on top;
+  `TELL_US_URL`, both in `web/src/settings/publicLinks.ts`). It sends nothing.
+  Its **✕** hides it everywhere in this browser for good
+  (`help.tellUsDismissed`, `web/src/help/TellUs.tsx`); **Menu → Tell us on
+  Discord** and **Tell us in Discussions** stay.
 - The same entries make [docs/HELP.md](../../../../docs/HELP.md) and the website's help
   page. Help covers Town, Board, Code, Chat and controls on every screen;
   Desk and Spaces are not described there yet.

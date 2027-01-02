@@ -10,6 +10,7 @@ import { parseWorldPullRequests } from "../../../shared/worldPullRequests";
 import { parseWorldHarnesses } from "../../../shared/hostHarnesses";
 import { parseTownSections } from "../../../shared/townSections";
 import { parseUsagePriceStatus } from "../../../shared/usagePrices";
+import { parseUsagePingStatus } from "../../../shared/usagePing";
 import { parseWorldProfiles } from "../../../shared/worldProfiles";
 import type { ConnectionLifecycleState } from "../api";
 import type { Pane, PaneLayout, Tab, Workspace } from "../types";
@@ -387,6 +388,7 @@ export function parseWorldSnapshotResult(
   const harnesses = parseWorldHarnesses(item.harnesses);
   const sections = parseTownSections(item.sections);
   const usagePrices = parseUsagePriceStatus(item.usage_prices);
+  const usagePing = parseUsagePingStatus(item.usage_ping);
   // Kept as published; Chat checks each record when it reads them
   // (agentShares.ts), so first paint carries no share parser.
   const shares = Array.isArray(item.shares) ? item.shares : undefined;
@@ -421,6 +423,7 @@ export function parseWorldSnapshotResult(
     ...(sections ? { sections } : {}),
     ...(shares ? { shares } : {}),
     ...(usagePrices ? { usagePrices } : {}),
+    ...(usagePing ? { usagePing } : {}),
     commands: parseWorldCommands(item.commands),
   };
 }
@@ -452,7 +455,8 @@ export function keepPublished(
       | "harnesses"
       | "sections"
       | "shares"
-      | "usagePrices",
+      | "usagePrices"
+      | "usagePing",
   >(
     key: K,
   ) => (next[key] && same(next[key], before[key]) ? before[key] : next[key]);
@@ -471,6 +475,7 @@ export function keepPublished(
     sections: keep("sections"),
     shares: keep("shares"),
     usagePrices: keep("usagePrices"),
+    usagePing: keep("usagePing"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
 }
@@ -491,4 +496,5 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.harnesses === before.harnesses &&
   next.shares === before.shares &&
   next.usagePrices === before.usagePrices &&
+  next.usagePing === before.usagePing &&
   next.sections === before.sections;

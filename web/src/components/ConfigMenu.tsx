@@ -21,7 +21,8 @@ import "./ConfigMenu.css";
 import { useLayer } from "../layerStack";
 import { WORLD_OPEN_UPDATE_MENU_EVENT } from "../world/townMasterGreeting";
 import { openCommandBox } from "../commandBoxKey";
-import { DISCORD_INVITE, openLink } from "../settings/publicLinks";
+import { DISCORD_INVITE, openLink, TELL_US_URL } from "../settings/publicLinks";
+import { OPEN_MENU_EVENT, setMenuParked } from "./menuReach";
 import { ShortMenu } from "../settings/ShortMenu";
 import { openFocus } from "../world/focus";
 import { SettingsDialogs } from "../settings/SettingsDialogs";
@@ -46,6 +47,11 @@ type ConfigMenuProps = ConfigurationProps & {
   /** False where Zen would change nothing, such as a phone's terminal. */
   zenAvailable?: boolean;
   onZenModeChange: (zenMode: boolean) => void;
+  /**
+   * The topbar is parked off screen (Zen, or a phone's agent window bar in
+   * its place): agent window bars then offer the Menu (menuReach.ts).
+   */
+  parked?: boolean;
   onOpenAgentProfiles?: () => void;
   onShowShortcuts: () => void;
 };
@@ -57,6 +63,7 @@ export function ConfigMenu({
   zenMode,
   zenAvailable = true,
   onZenModeChange,
+  parked = false,
   onOpenAgentProfiles,
   onShowShortcuts,
   ...configuration
@@ -121,6 +128,20 @@ export function ConfigMenu({
   // A layer on the shared stack: Escape, a press outside (the terminal
   // included) and Back close it, and focus returns to what had it.
   useLayer(open, () => setOpen(false), { element: () => ref.current });
+  // A window bar's Menu button (#1998) opens the Menu while the topbar is
+  // parked; the topbar slides in while it is open (topbar.css).
+  useEffect(() => {
+    setMenuParked(parked);
+    return () => setMenuParked(false);
+  }, [parked]);
+  useEffect(() => {
+    const onOpenMenu = () => {
+      setLogoutError("");
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_MENU_EVENT, onOpenMenu);
+    return () => window.removeEventListener(OPEN_MENU_EVENT, onOpenMenu);
+  }, []);
   // The Town Master's update line opens the menu at its update control.
   useEffect(() => {
     const onOpenUpdate = () => {
@@ -218,6 +239,14 @@ export function ConfigMenu({
                   setOpen(false);
                   openCommandBox();
                 }}
+                onAgentProfiles={
+                  onOpenAgentProfiles
+                    ? () => {
+                        setOpen(false);
+                        onOpenAgentProfiles();
+                      }
+                    : undefined
+                }
                 onFocus={() => {
                   setOpen(false);
                   openFocus();
@@ -233,6 +262,10 @@ export function ConfigMenu({
                 onDiscord={() => {
                   setOpen(false);
                   openLink(DISCORD_INVITE);
+                }}
+                onDiscussions={() => {
+                  setOpen(false);
+                  openLink(TELL_US_URL);
                 }}
                 onLogOut={async () => {
                   setLoggingOut(true);

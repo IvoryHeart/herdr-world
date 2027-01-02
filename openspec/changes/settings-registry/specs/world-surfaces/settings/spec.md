@@ -16,11 +16,19 @@ panels and commands, and Settings SHALL be the common settings menu.
   and command SHALL be reachable from Settings; there SHALL be no second configuration
   dialog.
 
-  The Menu SHALL list only Settings, Find or act, Focus, Zen mode, Chimes, Upgrade
-  (when an update is offered), Join our Discord, Help and Log out (when the server
-  requires a password), on desktop and phone. Help SHALL open Settings at its Help
-  category. Join our Discord SHALL open the community invite in a new tab without
-  opener or referrer, and the command box SHALL also find it.
+  The Menu SHALL list only these rows, grouped by what people do under a title
+  each, in this order on desktop and phone: Upgrade first when an update is
+  offered; Agents and rooms (Find or act; Agent profiles where World has the
+  profile editor); Views (Zen mode where Zen changes something; Focus; Chimes);
+  Integrations and Settings (Settings; Integrations; Log out when the server
+  requires a password); Help and community (Help; Tell us on Discord; Tell us
+  in Discussions). Help SHALL open Settings at its Help category and
+  Integrations at its Integrations page. Tell us on Discord SHALL open the
+  community invite and Tell us in Discussions the project's Show and tell
+  discussions, each in a new tab without opener or referrer; the command box
+  SHALL also find the Discord. While Zen, or a phone's agent window in its
+  place, parks the topbar, the agent window's bar and Zen's view controls SHALL
+  offer the Menu, and the Menu SHALL open with the topbar in.
 
   The command box SHALL find the same settings and commands with the same search and
   SHALL change a setting or run a command from a result. Commands the command box
@@ -39,6 +47,15 @@ panels and commands, and Settings SHALL be the common settings menu.
   that category; the parameter SHALL be removed from the address once read. The retired
   `?settings=` preview parameter SHALL be removed from the address and SHALL change
   nothing.
+
+#### Scenario: Menu in Zen
+
+- **WHEN** Zen mode is on, or a phone shows an agent window in place of the
+  topbar
+- **THEN** the agent window's bar and Zen's view controls offer **Menu**
+- **AND** a compact or narrow window bar offers it as a **⋯** item, so Back to
+  chat keeps its place on the bar
+- **AND** choosing it opens the Menu with Settings, Help and every other row
 
 #### Scenario: Find a view-only control
 

@@ -671,6 +671,7 @@ export function WorkspaceInspectorHost({
                 : barControls
             }
             label="Inspector window"
+            appMenu
           />
         ) : (
           <div className="workspace-inspector-actions">
