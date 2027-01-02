@@ -5,6 +5,13 @@
 **Surfaces:**
 
 - Harness detection, status, transcripts and runtime adapters.
+- Planned [runtime support design](../../changes/world-runtime-support/design.md):
+  a desk/occupant with optional terminal, room and host-folder resources, eight
+  Watch needs and separate Read/Talk/Drive abilities. No adapter implementation
+  changes here. [Evidence](../../changes/world-runtime-support/runtime-evidence.md)
+  and [conformance obligations](../../changes/world-runtime-support/conformance.md)
+  distinguish documented APIs from admitted support. Runtime federation's notes
+  name connections, CLI, Town, Board, Desk, Chat, Needs you and the Herdr app.
 
 **Code:**
 
@@ -14,6 +21,14 @@
   World's transcript readers and memory adapters)
 - `server/src/adapters/registry.ts`
 - `server/src/adapters/conformance.test.ts`
+- `server/src/adapters/runtime-ports.ts` (current four-list, terminal-shaped reader;
+  planned desk-first seam in the active runtime support change)
+- `server/src/adapters/testing/conformance.ts`,
+  `server/src/adapters/runtime-consumers.test.ts` (existing shared admission tests;
+  new providers need actual fixtures and the linked ability-specific cases)
+- `server/src/world/runtime-registry.ts`,
+  `server/src/world/world-cross-view.test.ts` (two-manager read registry and one
+  World publication; generalisation and new consumer mappings land with provider)
 - `server/src/agent/`
 - `server/src/herdr/`
 - `scripts/check-harness-names.ts`, `scripts/harness-names-baseline.json`

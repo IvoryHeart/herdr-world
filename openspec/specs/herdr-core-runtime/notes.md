@@ -1,5 +1,12 @@
 # herdr-core-runtime notes
 
+Planned runtime-neutral contract: [design](../../changes/world-runtime-support/design.md),
+[five-runtime public evidence](../../changes/world-runtime-support/runtime-evidence.md)
+and [migration/conformance](../../changes/world-runtime-support/conformance.md).
+These documents add no product support. Core's native status, terminal/seat rules
+and shared app document remain authoritative; World owns fallback room placement
+only where no source owns it. The first new provider generalises the shared seams.
+
 [Contract](spec.md). Navigation and usage guidance; contracts live in OpenSpec.
 
 **Surfaces:**

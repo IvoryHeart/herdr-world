@@ -5,8 +5,36 @@
 **Surfaces:**
 
 - Manage connections, Hosts filter, aggregate observations and World's host read and watch.
+- Planned [runtime support contract](../../changes/world-runtime-support/design.md):
+  connections and CLI publish the same levels/abilities as Town, Board, Desk,
+  Chat and Needs you. The Herdr app remains the external owner of its shared
+  document and native terminal rules. Watch alone is support; terminal and host
+  folder are optional. This is design only, with implementation tasks open.
+- [Public runtime matrices](../../changes/world-runtime-support/runtime-evidence.md)
+  cover Herdr, herdr-core, tmux, Rex and LangGraph Server. Unknowns are explicit;
+  tmux goes first while Rex licence is unresolved, and LangGraph needs a real server.
+- [Migration audit](../../changes/world-runtime-support/migration-audit.md)
+  classifies all architecture debt groups; generalise with the first new runtime.
+  [Conformance plan](../../changes/world-runtime-support/conformance.md) names
+  required models, actual provider consumers and full implementation PR CI.
 
 **Code:**
+
+- Runtime design's owning seams (unchanged here):
+  `server/src/adapters/runtime-ports.ts`, `server/src/world/runtime-registry.ts`,
+  `server/src/connections/{profiles,profile-service,host-discovery}.ts`,
+  `server/src/world/{snapshot,snapshot-types,commands,ask-recipient,answer-dispatch}.ts`,
+  `server/src/herdr-core/{app-layout,shared-state,topology,delivery}.ts`;
+  publication `shared/{agentStatus,worldFacts,worldNames,hostGrouping,needsYou}.ts`;
+  replica/consumers `web/src/world/{runtimeStore,worldObject,worldCommands}.ts`,
+  `web/src/components/{ConnectionSwitcher,AgentChat}.tsx`,
+  `web/src/world/board/boardModel.ts`, `web/src/world/NeedsYouItem.tsx`,
+  `server/src/cli/{connections,world}.ts` and `server/src/world/world-cli-ls.ts`.
+  No new storage or rendering path is introduced by the design; the linked audit
+  names remaining surface-specific paths that must migrate together.
+- Future acceptance anchors: `server/src/adapters/{conformance,runtime-consumers}.test.ts`,
+  `server/src/world/world-cross-view.test.ts`, `quint/world-write-path.qnt`,
+  `quint/{runtime-leases,runtime-control,runtime-drain,observation-base,agent-identity,binding-resolution,effect-recovery}.qnt`.
 
 - `server/src/connections/subscription-loop.ts`, `server/src/connections/profile-service.ts`, `server/src/utils/auth-retry.ts` and `server/src/connections/auth-retry.test.ts`: SSH subscription and saved-host authentication failures use exponential jitter (15–30 seconds initially, up to five minutes). Network failures retain the two-second interval. Success or Reconnect resets authentication pacing; stopping cancels the pending retry. Network-address changes wake network retries only. Host-key failures still require operator correction.
 
