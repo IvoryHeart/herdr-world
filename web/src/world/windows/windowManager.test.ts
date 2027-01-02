@@ -6,6 +6,7 @@ import {
   fitDock,
   reconcileWindows,
   reduceWindowManager,
+  rightDockedWidth,
   windowGeometry,
   visibleWindowIds,
   windowCanvas,
@@ -228,6 +229,41 @@ describe("edge docks", () => {
       stage,
     );
     expect(windowGeometry(state, "a", stage)?.width).toBe(596);
+  });
+});
+
+describe("right docked width", () => {
+  test("what windows snapped right cover, so a view can sit beside them", () => {
+    let state = reconcileWindows(
+      createWindowManager(),
+      [
+        {
+          id: "a",
+          label: "a",
+          initialSnap: "right",
+          initialSnapDock: { width: 520, upToHalf: true },
+        },
+        { id: "b", label: "b" },
+      ],
+      stage,
+    );
+    expect(rightDockedWidth(state, stage, false)).toBe(520);
+    // A phone fills the stage with its window: nothing to sit beside.
+    expect(rightDockedWidth(state, stage, true)).toBe(0);
+    state = reduceWindowManager(state, { type: "minimize", id: "a" }, stage);
+    expect(rightDockedWidth(state, stage, false)).toBe(0);
+    state = reduceWindowManager(
+      state,
+      { type: "snap", id: "b", target: "left" },
+      stage,
+    );
+    expect(rightDockedWidth(state, stage, false)).toBe(0);
+    state = reduceWindowManager(
+      state,
+      { type: "snap", id: "b", target: "top-right" },
+      stage,
+    );
+    expect(rightDockedWidth(state, stage, false)).toBe(596);
   });
 });
 

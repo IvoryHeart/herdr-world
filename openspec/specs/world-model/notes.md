@@ -137,7 +137,9 @@
   agents whose turn ended, from Desk's records and the service's own reads in
   `server/src/world/world-finishes.ts`, minus reviewed stops; `world-commands.ts`
   publishes it as `finished` and republishes on a Desk review mark through
-  `deskChanged`). `WorldFinishes` saves a herdr-core agent's turn (working,
+  `deskChanged`). `withFinishedStatuses` publishes each finished agent's row
+  and room counts as `done` on both runtimes until it is reviewed, so Town,
+  Board, Spaces and the CLI agree (`server/src/world/snapshot.ts`). `WorldFinishes` saves a herdr-core agent's turn (working,
   waiting, or finished and not reviewed) through `storage.agents.saveTurns`
   (`server/src/storage/agent-turns.ts`), so after a restart or reconnect World
   publishes the same state once a read at the new generation shows the same

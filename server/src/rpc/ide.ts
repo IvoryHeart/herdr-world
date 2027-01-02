@@ -47,6 +47,24 @@ export async function handleIdeRpc(rpc: BridgeRpcContext): Promise<void> {
       );
       sendReply({ id, result }, method);
       return;
+    } else if (method === "world.ide.reveal") {
+      const result = await ide.reveal({
+        instanceId: params.instanceId,
+        connectionId: params.connectionId,
+        generation: params.generation,
+        page: params.page,
+        path: params.path,
+        line: params.line,
+      });
+      // How it went, never what: no path, page mark or host.
+      rpc.services.logger.info(
+        "IDE reveal",
+        result.ok
+          ? { outcome: "opened", server: params.instanceId }
+          : { outcome: "refused", refusal: result.refusal.code },
+      );
+      sendReply({ id, result }, method);
+      return;
     } else if (method === "world.ide.stop") await ide.stop(params.instanceId);
     else if (method === "world.ide.forget") ide.forget(params.instanceId);
     else throw new Error(`unknown IDE method: ${method}`);

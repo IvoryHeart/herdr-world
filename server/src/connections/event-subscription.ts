@@ -75,7 +75,6 @@ export function createRuntimeEventSubscription(args: {
       subscriptionClosed();
       eventSubscriptionRecovery.failure(sanitizeConnectionError(error), {
         connection: identity.id,
-        retry_ms: 2_000,
       });
       args.onSubscribeError?.(error);
     },
