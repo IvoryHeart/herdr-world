@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from "react";
+import { CODE_WIDE_MIN_WIDTH } from "./codeWidth";
 import {
   Blocks,
   Bot,
@@ -19,6 +20,7 @@ import { CloseButton } from "../../components/CloseButton";
 import { useViewTheme } from "../../themeScope";
 import type { WorldLeafObject, WorldObject } from "../worldObject";
 import { type CodeProject, codeProjects, displayFolder } from "./codeProjects";
+import { useCodeOpen } from "./useCodeOpen";
 import {
   type IdeClient,
   type IdeInstance,
@@ -58,8 +60,6 @@ export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
 
 const PROJECT_KEY = "code.project";
 const RAIL_KEY = "code.rail";
-/** Below this width the rail starts collapsed, leaving VS Code the room. */
-const RAIL_OPEN_MIN_WIDTH = 1100;
 
 const STATUS_LABELS: Record<WorldLeafObject["status"], string> = {
   working: "Working",
@@ -94,7 +94,7 @@ function readRailOpen() {
   } catch {
     // Storage off: fall back to the width.
   }
-  return window.innerWidth >= RAIL_OPEN_MIN_WIDTH;
+  return window.innerWidth >= CODE_WIDE_MIN_WIDTH;
 }
 
 function writeRailOpen(open: boolean) {
@@ -288,6 +288,20 @@ export default function CodeView({
   };
 
   /** Opens the IDE list over the view; the failure stays beneath it. */
+  const codeOpen = useCodeOpen({
+    ready: Boolean(ide.status),
+    projects,
+    project,
+    canOpen: Boolean(provider) && !insecure,
+    showingFrame,
+    instance,
+    opening: opening !== null,
+    failed: Boolean(refusedOver) || instance?.state === "failed",
+    client,
+    choose,
+    open: (target) => open(target),
+  });
+
   const chooseIde = () => {
     setServersOpen(false);
     setIdesOpen(true);
@@ -344,7 +358,10 @@ export default function CodeView({
             <select
               id={selectId}
               value={project?.key ?? ""}
-              onChange={(event) => choose(event.target.value)}
+              onChange={(event) => {
+                codeOpen.drop();
+                choose(event.target.value);
+              }}
             >
               {groupByHost(projects).map(([host, entries]) => (
                 <optgroup key={host} label={host}>
@@ -537,7 +554,12 @@ export default function CodeView({
             }
             theme={theme}
           />
-          {showingFrame && restartNote ? (
+          {codeOpen.note ? (
+            <p className="code-view-reloaded code-view-open-note" role="status">
+              <span>{codeOpen.note}</span>
+              <CloseButton onClick={codeOpen.closeNote} />
+            </p>
+          ) : showingFrame && restartNote ? (
             <p className="code-view-reloaded" role="status">
               <span>{RESTARTED}</span>
               <CloseButton onClick={() => setRestartSeen(restartNote)} />

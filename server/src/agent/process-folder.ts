@@ -8,7 +8,11 @@ import {
   hostFoldersFor,
   type HarnessFolder,
 } from "./harness-folders";
-import { processId, processFileEvidence } from "./process-file-evidence";
+import {
+  localProcessFiles,
+  processId,
+  processFileEvidence,
+} from "./process-file-evidence";
 
 const MAX_BYTES = 1048576;
 const TIMEOUT = 3000;
@@ -73,7 +77,10 @@ export type ProcessFolder = HarnessFolder & {
 };
 
 export function processFolderReader(shell: HostShell, local = false) {
-  const evidence = processFileEvidence(shell);
+  const evidence = processFileEvidence(
+    shell,
+    local ? localProcessFiles : undefined,
+  );
   const command = (argv: string[]) => shell.exec(argv, TIMEOUT);
   const start = async (pid: number) => evidence.start(processId(pid));
   async function folderOfProcess(

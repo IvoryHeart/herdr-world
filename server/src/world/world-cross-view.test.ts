@@ -1982,6 +1982,77 @@ for (const harness of harnessSessionFixtures)
     store.close();
   });
 
+test("agents: while World still records a read's agents, the reply, every browser and the CLI say so (#1928)", async () => {
+  const store = agentStore(join(root, "world.sqlite"));
+  // The store's writer is slower than the read: each commit waits here.
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const writes: Promise<unknown>[] = [];
+  const port: AgentsPort = {
+    ...store.port,
+    observe: (adapter, observation) => {
+      const write = gate.then(() => store.port.observe(adapter, observation));
+      writes.push(write);
+      return write;
+    },
+  };
+  const world = service(
+    { ...twoMachines, harness: harnessSessionFixtures[0]! },
+    port,
+  );
+  const replica = browser(world.reply);
+  type Listed = {
+    connection_id: string;
+    agents_reading?: true;
+    workspaces: {
+      tabs: { panes: { agent?: string; agent_id?: string }[] }[];
+    }[];
+  };
+  const agree = async (reading: string[]) => {
+    await replica.refresh();
+    // The browser replica every view reads holds the same fact.
+    const published = replica
+      .get()
+      .connections.filter((connection) => connection.agentsReading)
+      .map((connection) => connection.connectionId)
+      .sort();
+    const listed = JSON.parse(await world.cli(["ls", "--json"])).result
+      .connections as Listed[];
+    expect({
+      published,
+      cli: listed
+        .filter((connection) => connection.agents_reading)
+        .map((connection) => connection.connection_id)
+        .sort(),
+    }).toEqual({ published: reading, cli: reading });
+    return listed;
+  };
+  try {
+    // The first read after a start: no agent is recorded yet, and World
+    // says it is still reading them rather than listing them as complete.
+    const first = await agree(["box", "core", "tui"]);
+    const seated = (listed: Listed[]) =>
+      listed.flatMap((connection) =>
+        connection.workspaces
+          .flatMap((room) => room.tabs)
+          .flatMap((tab) => tab.panes)
+          .filter((pane) => pane.agent)
+          .map((pane) => typeof pane.agent_id),
+      );
+    expect(new Set(seated(first))).toEqual(new Set(["undefined"]));
+    // Once recorded, every agent has its ID and nobody says "reading".
+    // World's writer commits one connection's listing after another.
+    open();
+    for (let batch = writes.splice(0); batch.length; batch = writes.splice(0))
+      await Promise.all(batch);
+    const recorded = await agree([]);
+    expect(new Set(seated(recorded))).toEqual(new Set(["string"]));
+  } finally {
+    open();
+    store.close();
+  }
+});
+
 test("subscription closure: Town, Desk and CLI retain stale topology without actions until re-listed", async () => {
   const world = service(twoMachines);
   const replica = browser(world.reply);
@@ -3855,10 +3926,11 @@ test("status: a stale host's working agent reads the same in Town, Spaces' tab r
     "box/w1:p1": "working",
   });
   expect(finished).toEqual([]);
-  // Its agent finishes: one notification, read from World's status.
+  // Its agent finishes: one notification, read from World's status. Not
+  // reviewed yet, it is done (#1928).
   world.status("tui", "idle");
   await agree({
-    "tui/w1:p1": "idle",
+    "tui/w1:p1": "done",
     "core/w1:p1": "working",
     "box/w1:p1": "working",
   });
@@ -4998,6 +5070,90 @@ test("reception: World's queue order and finished agents are the same in two bro
     }),
   ).toBe(false);
   expect(first.get().finished!.entries).toHaveLength(1);
+});
+
+// #1928: a herdr-core agent that ends its turn is idle to its runtime and
+// finished to World. World publishes it `done` on its row and in its counts,
+// as a Herdr TUI agent's finished turn is, so Town, Board's cards and room
+// counts, Spaces, Desk, Chat and the CLI say "done" until it is reviewed.
+test("status: a finished, unreviewed herdr-core agent is done in every view, count and the CLI until reviewed", async () => {
+  const world = service({
+    ...twoMachines,
+    statuses: { tui: "working", box: "working", core: "working" },
+  });
+  const replica = browser(world.reply);
+  const agree = async (want: Record<string, string>) => {
+    await replica.refresh();
+    const seen = await statusesInEveryView(world, replica);
+    for (const [view, statuses] of Object.entries(seen))
+      expect([view, statuses]).toEqual([view, want]);
+  };
+  /** The core host's status counts: published, World's object, its room. */
+  const coreCounts = async () => {
+    const reply = (await world.reply()) as {
+      connections: {
+        connection_id: string;
+        snapshot?: {
+          coverage: {
+            status: Record<string, number>;
+            by_workspace: { status: Record<string, number> }[];
+          };
+        };
+      }[];
+    };
+    const coverage = reply.connections.find(
+      (each) => each.connection_id === "core",
+    )!.snapshot!.coverage;
+    const room = readWorldObject(replica.get().connections)
+      .hosts.flatMap((host) => host.spaces)
+      .find((space) => space.connectionId === "core")!;
+    return {
+      published: coverage.status,
+      room: coverage.by_workspace[0]!.status,
+      object: room.coverage.status,
+    };
+  };
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "working",
+    "box/w1:p1": "working",
+  });
+
+  // The herdr-core agent ends its turn; nobody has reviewed it.
+  world.advance(1_000);
+  world.status("core", "idle");
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "done",
+    "box/w1:p1": "working",
+  });
+  const done = { working: 0, idle: 0, blocked: 0, done: 1, unknown: 0 };
+  expect(await coreCounts()).toEqual({
+    published: done,
+    room: done,
+    object: done,
+  });
+
+  // Reviewed: idle everywhere, as a reviewed Herdr TUI agent is.
+  const desk = world.desk();
+  await desk.refresh();
+  const coreLeaf = readWorldObject(replica.get().connections).leaves.find(
+    (leaf) => leaf.connectionId === "core",
+  )!;
+  expect(
+    await reviewPublishedFinish(desk, coreLeaf, replica.get().finished),
+  ).toBe(true);
+  await agree({
+    "tui/w1:p1": "working",
+    "core/w1:p1": "idle",
+    "box/w1:p1": "working",
+  });
+  const idle = { working: 0, idle: 1, blocked: 0, done: 0, unknown: 0 };
+  expect(await coreCounts()).toEqual({
+    published: idle,
+    room: idle,
+    object: idle,
+  });
 });
 
 // #1756: herdr-core agents' turns, which only World's own reads see, are

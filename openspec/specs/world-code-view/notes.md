@@ -11,6 +11,13 @@ Navigation guidance only; OpenSpec ignores this file.
 - Settings → Integrations lists the IDE rows and Running IDE servers.
 - Connection removal lists that connection's IDE servers; removing stops none.
 - TUI and herdr-core projects share the same view and rail components.
+- **Open in Code**: a file preview's head in Files, a file's right-click menu in
+  Changes, a room's right-click menu in the navigator, an agent window's ⋯ and
+  `herdr-world open file PATH[:LINE] --code`. A herdr-core room's menu holds
+  Open in Code alone; the navigator keeps its runtime actions out.
+- While Code is in front, the navigator's room or agent switches Code's project
+  and opens no Files or agent window; a menu's Files, Changes or History still
+  opens its window (`useCodeFront.ts` `follow`).
 
 **Code:**
 
@@ -21,6 +28,31 @@ Navigation guidance only; OpenSpec ignores this file.
 - `web/src/world/code/codeProjects.ts` (a project's agents by World's published `name`, `shared/worldNames.ts`)
 - `web/src/components/RemoveConnectionDialog.tsx`
 - `web/src/world/ProjectTasks.tsx` (Tasks: the project's first room that can start terminals)
+- Open in Code: `web/src/world/code/openInCode.ts` (Files, Changes),
+  `OpenInCodeButton.tsx` (the file preview button),
+  `codeOpenRequest.ts` (the waiting request, `codeOpenOf` for a room or agent),
+  `useCodeOpen.ts` used by `CodeView.tsx` (takes it, `codeProjectFor`, reveal
+  or open), `ideClient.ts`, `useCodeFront.ts` (tab strip, navigator fold,
+  follow), `web/src/world/useViewRequests.ts` (brings Code to the front);
+  entry points in `web/src/components/FilePreviewContent.tsx`,
+  `DiffViewerPanel.tsx`, `ContextMenu.tsx` (`codeOnly` for a herdr-core room,
+  opened by `WorkspaceTree.tsx`), `WorldControlPlane.tsx` (window ⋯) and
+  `WorldFoundationApp.tsx` (navigator follow, brings Code to the front).
+- Tests: `web/src/world/WorldNavigatorWorktree.browser.tsx` (room menus on
+  both runtimes), `web/src/world/CoreControl.browser.tsx` (find scene: a room
+  chosen with Code in front opens no window).
+- File target and CLI: `shared/worldOpen.ts` (`file` kind),
+  `server/src/features/open/resolve.ts` (deepest folder per host, the caller's
+  host first), `server/src/features/open/cli.ts` (`--code`),
+  `web/src/world/worldOpen.ts`.
+- Reveal in the asking page's window: `server/src/ide/host.ts`
+  (`hostRevealScript`, `IDE_PAGE_ENV`), `instances.ts`, `instance-reveal.ts`
+  (the bounded look for the page's window) and `service.ts` (`reveal`), `server/src/rpc/ide.ts` (`world.ide.reveal`);
+  `keptWorkbenches.tsx` (`workbenchPage`).
+- Width and windows: `web/src/world/code/codeWidth.ts` (`code.navigator`,
+  1600 px), `web/src/appShellState.ts` (`navigatorFold`, `tabBarHidden`),
+  `web/src/world/windows/windowManager.ts` (`rightDockedWidth`),
+  `WorldViewStage.tsx` and `world-stage.css` (`--world-code-beside`).
 
 **Tests:**
 
@@ -33,6 +65,13 @@ Navigation guidance only; OpenSpec ignores this file.
 - `server/src/ide/host.test.ts`
 - `server/src/rpc/ide.test.ts`
 - `server/src/ide/workbench-theme.test.ts`
+- Open in Code: `CodeView.browser.tsx` (`checkOpenInCode`: in-place reveal,
+  herdr-core room follow and open, SSH open-then-reveal, stale and unknown
+  connection refused, unsupported server; `checkOpenInCodeWithoutIde`),
+  `web/src/world/code/openInCode.test.ts`, `server/src/ide/host-reveal.test.ts`,
+  `server/src/features/open/open.test.ts`,
+  `web/src/world/windows/WindowControls.test.ts`,
+  `web/src/world/windows/windowManager.test.ts` (right docked width).
 - `?ideFixture=` preview states (below).
 - `quint/ide-lifecycle.qnt` with its replay (`quint/ide-lifecycle.ts`) and
   [contract](../../../verification/contracts/ide-lifecycle.md): start, Stop,
@@ -47,6 +86,10 @@ Navigation guidance only; OpenSpec ignores this file.
 - Never rewrite the IDE's files; the workbench page only gains a theme default.
 - Never unmount, move or `display:none` a loaded workbench frame: it reloads or
   loses its size. `KeptCodeView.tsx` keeps Code mounted; hidden frames use `visibility`.
+- Never reload a frame to open a file: reveal runs the server's own CLI with
+  `-r -g` against the window of the page that asked, found by its page mark
+  (`HERDR_WORLD_IDE_PAGE` in the workbench's extension environment). No match,
+  or two, is refused, never guessed.
 
 **See also:** [research and gates](../../../docs/design/code-view/research.md),
 [webview origin decision](../../../docs/design/code-view/webview-origin.md).
@@ -112,8 +155,23 @@ installs or updates one, and nothing in Code opens an IDE on a desktop.
   of the view edge to edge. The rail of the project's agents (status, Needs
   you first in colour) and terminals folds away with the toggle, which shows
   their count while folded; an agent opens on its Chat, a terminal in the
-  Inspector. The rail starts folded on windows narrower than 1100 px and then
-  remembers your choice; on a phone it opens below the workbench.
+  Inspector. The rail starts folded on windows narrower than 1600 px and then
+  remembers your choice; on a phone it opens below the workbench. While Code is
+  in front World's terminal tab strip is hidden, and below 1600 px the
+  navigator also starts folded; Code remembers your fold choice apart from the
+  other views. Agent windows opened over Code dock at the right, beside the
+  workbench, which narrows to make room when at least 720 px stays for it.
+- **Open in Code.** On a file in Files (the button in its preview's head) or in
+  Changes (right-click), Code comes to the front with that file's project and
+  opens the file there, at its line from `herdr-world open file PATH:LINE
+  --code`. A loaded workbench opens it in place, so its editors and unsaved
+  edits stay. A room's right-click menu and an agent window's ⋯ open their
+  project. Choosing a room or agent in the navigator while Code is in front only
+  switches the project; it starts no IDE and opens no window over Code. A connection that changed since, or
+  is gone, is refused and nothing opens. Without an enabled IDE Code shows its
+  explanation. VS Code (`code serve-web`) opens files in place; code-server and
+  OpenVSCode Server use the same server CLI where present, and where a server
+  has no CLI or window socket Code says it can't open files from World.
 - **Theme.** VS Code's light or dark follows World's theme (Settings →
   Appearance), or the system's when World follows the system, and switches
   live when it changes. World turns on VS Code's **Auto Detect Color Scheme**

@@ -1,0 +1,9 @@
+## Decisions
+Use one authentication backoff calculation with equal jitter, exponential windows and a five-minute cap. SSH starts with a thirty-second window; GitHub starts with its existing minute window. Successful reads and explicit user retries reset authentication history. The saved-host supervisor uses the same authentication windows and does not let network-address wakeups bypass them. Host-key and unsupported-platform failures remain permanent. Network subscription failures retain the existing two-second delay. All subscription timers use the injected service scheduler.
+
+GitHub authentication failures carry an internal failure tag to the source service. Automatic snapshots retain the existing published failure state and do not invoke gh before the next allowed attempt. Refresh Sources explicitly retries immediately after an authentication failure; ordinary forced refresh throttling remains for other outcomes. Configuration generation fencing continues to reject retired reads.
+
+All Chrome processes already start through browser-session.ts. A shared flag list covers the runner, warmup, smoke test and rendering probe. Existing source guard forbids independent launches elsewhere.
+
+## Verification
+Fake scheduler and clock tests enumerate growing delay windows through saturation, jitter endpoints, reset after success, cancellation and explicit retry. The existing subscription ownership model remains unchanged: only timer duration changes, so a new state model would duplicate the arithmetic rather than explore additional authority states. Q04 full verification remains required in PR CI; focused regressions run locally. Browser launch tests use a shell fake to inspect actual process arguments without starting Chrome or a keyring. No acceptance claims about which process caused the historical prompt burst.
