@@ -1,0 +1,3 @@
+#!/bin/sh
+# PROTOTYPE of World's unified CLI with made-up data (PR #1891). Touches nothing.
+exec bun "$(dirname "$0")/cli.ts" "$@"
