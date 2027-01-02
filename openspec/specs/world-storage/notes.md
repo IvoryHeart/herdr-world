@@ -59,9 +59,9 @@ Current limits describe existing behavior, including existing expiry; this step 
 | --- | --- | --- | --- | --- | --- | --- |
 | world.sqlite: ledger_meta | Question/result revision and replay floor | questions | singleton | source | 1 | server/src/storage/world-schema.ts |
 | world.sqlite: asks | Questions and saved answers; actor pane/tab/room captured at creation | questions | id | source | 500 open; 20 per verified terminal | server/src/storage/world-schema.ts |
-| world.sqlite: results | Agent task results; actor pane/tab/room captured at creation | results | id | source | 1000 | server/src/storage/world-schema.ts |
+| world.sqlite: results | Agent task results; World-owned owed receiver, named/started-by decision, original binding, wake batch and received time | results | id | source | 1000; unread owed results and their batch anchor never evicted | server/src/storage/world-schema.ts |
 | world.sqlite: ledger_changes | Ledger change records, including World command records (room and setting changes); actor pane/tab/room captured at creation | questions | id | source | none — never trimmed automatically; the user clears it in History | server/src/storage/world-schema.ts |
-| world.sqlite: outbox | Durable external-effect intents and recovery evidence | effects | id; unique kind + record_id | source | record lifetime; bounded admission | server/src/storage/world-schema.ts |
+| world.sqlite: outbox | Durable external-effect intents and recovery evidence; World-owned wake kind | effects | id; unique kind + record_id; wake receiver + batch | source | record lifetime; one waiting wake per receiver; bounded admission | server/src/storage/world-schema.ts |
 | world.sqlite: answer_attempts | Answer delivery attempts | effects | intent_id + attempt | source | intent lifetime | server/src/storage/world-schema.ts |
 | world.sqlite: effect_decisions | Owner effect decisions | effects | seq | source | intent lifetime | server/src/storage/world-schema.ts |
 | world.sqlite: replay_changes | Ordered reconnect replay window | effects | seq | derived | 10000 rows / 24 hours (existing) | server/src/storage/world-schema.ts |
