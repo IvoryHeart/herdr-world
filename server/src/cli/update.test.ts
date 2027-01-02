@@ -302,6 +302,51 @@ describe("herdr-world rollback", () => {
     expect(cli.output[0]).toBe("Rolled back herdr-world 1.2.3 -> 1.1.0.");
   });
 
+  test("stops before a release that predates World's vault until told yes", async () => {
+    cli = createTestCli();
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "0.4.3");
+    // 0.4.2 answers --world-schema (20) but predates --world-vault.
+    writeFileSync(
+      `${current}.previous`,
+      `#!/bin/sh\n[ "$1" = --world-schema ] && { echo 20; exit 0; }\necho 'herdr-world 0.4.2'\n`,
+    );
+    chmodSync(`${current}.previous`, 0o755);
+    const folder = worldData(20);
+    writeFileSync(join(folder, "vault.json"), "{}");
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_FAILURE);
+    expect(readFileSync(current, "utf8")).toContain("herdr-world 0.4.3");
+    const message = cli.errors.join("\n");
+    expect(message).toContain(
+      `herdr-world 0.4.2 predates World's vault (${join(folder, "vault.json")})`,
+    );
+    expect(message).toContain("signs every browser out");
+    expect(message).toContain("Jira and Web Push stay off");
+    expect(message).toContain("herdr-world rollback --yes");
+    expect(cli.output).toEqual([]);
+    expect(await rollbackCommand.run(["--yes"], cli.context)).toBe(EXIT_OK);
+    expect(readFileSync(current, "utf8")).toContain("herdr-world 0.4.2");
+    // Going back never touches the vault.
+    expect(readFileSync(join(folder, "vault.json"), "utf8")).toBe("{}");
+  });
+
+  test("goes back without asking to a release that reads World's vault", async () => {
+    cli = createTestCli();
+    const current = cli.context.runtime.execPath;
+    mkdirSync(join(cli.home, "bin"));
+    executable(current, "1.2.3");
+    writeFileSync(
+      `${current}.previous`,
+      `#!/bin/sh\n[ "$1" = --world-schema ] && { echo 20; exit 0; }\n[ "$1" = --world-vault ] && { echo 4; exit 0; }\necho 'herdr-world 1.1.0'\n`,
+    );
+    chmodSync(`${current}.previous`, 0o755);
+    const folder = worldData(20);
+    writeFileSync(join(folder, "vault.json"), "{}");
+    expect(await rollbackCommand.run([], cli.context)).toBe(EXIT_OK);
+    expect(cli.output[0]).toBe("Rolled back herdr-world 1.2.3 -> 1.1.0.");
+  });
+
   test("a release reading an older schema with no snapshot is refused plainly", async () => {
     cli = createTestCli();
     const current = cli.context.runtime.execPath;

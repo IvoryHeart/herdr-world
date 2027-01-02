@@ -108,7 +108,7 @@ export function renderLoginPage(
       <div class="help-body">
         <p>On the computer running Herdr World, run this to print it:</p>
         <div class="cmd"><code id="token-cmd">${escapeHtml(tokenCommand)}</code><button class="copy" id="copy" type="button" hidden>Copy</button></div>
-        <p>On a phone? For an installed Herdr World user service, run <code>herdr-world url --qr</code> on that computer and scan the code to log in. This uses the service configuration. For a foreground instance, keep using this instance's address and read its token on the host with the command above.</p>
+        <p>On a phone? For an installed Herdr World user service, run <code>herdr-world url --qr</code> on that computer and scan the code to log in. This uses the service configuration. For a foreground instance, use the address with the token it printed when it started.</p>
         <p class="options">Prefer a password or PIN you can remember? <a href="${LOGIN_OPTIONS_URL}" target="_blank" rel="noopener noreferrer">See login options</a></p>
       </div>
     </details>

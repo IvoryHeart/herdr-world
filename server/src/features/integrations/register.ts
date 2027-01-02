@@ -13,7 +13,6 @@ export const feature = defineFeature({
     const integrations = kernel.createIntegrations(kernel.sources(), {
       profiles: kernel.profiles,
       metrics: kernel.observations.officeObservability,
-      vaultPath: kernel.paths.sourceSecrets,
       now: () => kernel.clock.now(),
     });
     return {

@@ -4,7 +4,11 @@ import type { GuiSettingsStore } from "../config/gui-settings";
 import { runProcessWithCodeTimeout } from "../utils/process-utils";
 import { storedSourceSettings, withSourceSettings } from "./http";
 import { CheckoutResolver, type CheckoutHost } from "./links";
-import { readSourceSecrets, writeSourceSecrets } from "./secrets";
+import {
+  moveIntoVault,
+  readSourceSecrets,
+  writeSourceSecrets,
+} from "./secrets";
 import { SourcesService, type SourcesServiceOptions } from "./service";
 
 /** Shared sign-in, non-interactive process runner and private source settings. */
@@ -41,6 +45,7 @@ export async function composeSources(
   },
 ) {
   let revision = 0;
+  moveIntoVault(options.paths.sourceSecrets);
   return new SourcesService({
     settings: await options.settings
       .read()

@@ -58,9 +58,9 @@ They stay on the qualified terminal relay and are outside this design.
 
 | Source | Facts it owns | How World learns them | Changes go back through |
 |---|---|---|---|
-| Integration registry | Row state per runtime, harness, source, metric and vault | Aggregated on request (`integrations/registry.ts`) | Each row acts through its owner, never the registry |
+| Integration registry | Row state per runtime, harness, source and metric | Aggregated on request (`integrations/registry.ts`) | Each row acts through its owner, never the registry |
 | Jira | Assigned tickets | 60 s (`sources/jira.ts`) | Settings route; token in the Vault |
-| Vault (`source-secrets*.json`) | Secrets | On use (`integrations/vault.ts`) | Vault writes only; status is all a view sees |
+| Vault (`vault.json`; key in the OS keychain or `vault.key`) | Secrets: integration tokens, sign-in recovery key, session signing secret, Web Push private key | On use (`vault/vault.ts`); status published as `vault` in `world.snapshot` (`vault/vault-watch.ts`) | Vault writes only, one cross-process transaction each; the published status is all a view sees |
 | Weather | Weather | 15 min (`weather/provider.ts`) | Read only |
 
 ## 6. World's own stores

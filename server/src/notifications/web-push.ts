@@ -15,8 +15,10 @@ import {
   dataRoot,
   publishDataFile,
 } from "../config/data-paths";
+import type { DataPaths } from "../config/data-paths";
 import { worldEnv } from "../config/environment";
 import { readJsonBody } from "../http/json-body";
+import { type LegacySecret, type Vault, worldVault } from "../vault/vault";
 import type { TaskEvent } from "./task-events";
 
 export interface PushPreferences {
@@ -29,12 +31,14 @@ export interface Device {
   /** Non-reversible binding for the auth session that enrolled this browser. */
   sessionBinding?: string;
 }
+/** `web-push.json`; its private key is kept in World's vault (`push.vapid`). */
 export interface Registry {
   version: 1;
   publicKey: string;
-  privateKey: string;
   devices: Device[];
 }
+/** Older releases also kept the private key in the file. */
+type StoredRegistry = Registry & { privateKey?: string };
 export interface PushTask extends TaskEvent {
   connectionId: string;
   connectionLabel?: string;
@@ -221,23 +225,95 @@ export function assertValidPushSubject(subject: string): void {
     throw new Error("Invalid VAPID subject");
 }
 
-/** Load and fully validate an existing registry without creating or changing it. */
-export function readPushRegistry(path: string): Registry {
+function assertKeyPair(privateKey: string | undefined, publicKey: string) {
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(keyBytes(privateKey, 32));
+  if (ecdh.getPublicKey().toString("base64url") !== publicKey)
+    throw new Error("Invalid VAPID key pair");
+}
+
+function readStoredRegistry(path: string): StoredRegistry {
   assertSafeDataPath(path);
   if (statSync(path).size > 1024 * 1024)
     throw new Error("Push registry too large");
-  const stored = JSON.parse(readFileSync(path, "utf8")) as Registry;
+  const stored = JSON.parse(readFileSync(path, "utf8")) as StoredRegistry;
   if (
-    stored.version !== 1 ||
+    stored?.version !== 1 ||
+    typeof stored.publicKey !== "string" ||
     !Array.isArray(stored.devices) ||
     stored.devices.length > MAX_DEVICES
   )
     throw new Error("Invalid push registry");
-  const ecdh = createECDH("prime256v1");
-  ecdh.setPrivateKey(keyBytes(stored.privateKey, 32));
-  if (ecdh.getPublicKey().toString("base64url") !== stored.publicKey)
-    throw new Error("Invalid VAPID key pair");
-  return { ...stored, devices: stored.devices.map(validatePushDevice) };
+  keyBytes(stored.publicKey, 65);
+  if (stored.privateKey !== undefined)
+    assertKeyPair(stored.privateKey, stored.publicKey);
+  return {
+    version: 1,
+    publicKey: stored.publicKey,
+    devices: stored.devices.map(validatePushDevice),
+    ...(stored.privateKey === undefined
+      ? {}
+      : { privateKey: stored.privateKey }),
+  };
+}
+
+/** Load and fully validate an existing registry without creating or changing it. */
+export function readPushRegistry(path: string): Registry {
+  const { version, publicKey, devices } = readStoredRegistry(path);
+  return { version, publicKey, devices };
+}
+
+/**
+ * Replace the registry file whole. The private key is written only as
+ * `legacyKey`: an older file's copy kept until World's vault holds it.
+ */
+function writeRegistry(path: string, next: Registry, legacyKey?: string) {
+  assertSafeDataPath(path);
+  const temporary = join(dirname(path), `.web-push-${randomUUID()}.tmp`);
+  try {
+    publishDataFile(
+      temporary,
+      `${JSON.stringify({
+        version: next.version,
+        publicKey: next.publicKey,
+        ...(legacyKey ? { privateKey: legacyKey } : {}),
+        devices: next.devices,
+      })}\n`,
+    );
+    assertSafeDataPath(path);
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+/** The private key an older release kept in `web-push.json`. */
+function legacyPushKey(path: string): LegacySecret {
+  return {
+    read: () =>
+      existsSync(path) ? readStoredRegistry(path).privateKey : undefined,
+    remove() {
+      if (!existsSync(path)) return;
+      writeRegistry(path, readPushRegistry(path));
+    },
+  };
+}
+
+/**
+ * World's vault as Web Push sees it: `push.vapid`, still read from an older
+ * `web-push.json` until it is moved. `root` is World's data folder.
+ */
+export function pushVault(path: string, root = dirname(path)): Vault {
+  return worldVault(root, { legacy: { "push.vapid": legacyPushKey(path) } });
+}
+
+/** The private key that signs pushes, checked against the registry's public key. */
+export function readPushKey(vault: Vault, registry: Registry): string {
+  const privateKey = vault.get("push.vapid");
+  if (!privateKey)
+    throw new Error("the Web Push private key is not in World's vault");
+  assertKeyPair(privateKey, registry.publicKey);
+  return privateKey;
 }
 
 /** Deliver one encrypted message without following redirects. */
@@ -274,15 +350,18 @@ export function createWebPushService(
     warn?: (message: string) => void;
     /** True while the owner's focus session holds notifications. */
     held?: () => boolean;
+    /** World's paths: the registry file, and the folder whose vault keeps the private key. */
+    paths?: Pick<DataPaths, "root" | "webPush">;
   } = {},
 ) {
   const subject = options.subject ?? webPushSubject();
-  const path = options.path ?? webPushPath();
+  const path = options.paths?.webPush ?? options.path ?? webPushPath();
   const send: typeof webpush.sendNotification = options.send ?? sendPushRequest;
   const warn = options.warn ?? (() => {});
   const held = options.held ?? (() => false);
   // ponytail: one process owns this file; use a transactional store for shared deployments.
   let registry: Registry | null = null;
+  let privateKey = "";
   let stopped = false;
   const queue: Array<{
     device: Device;
@@ -294,37 +373,47 @@ export function createWebPushService(
   function save(next: Registry) {
     // A stopped service no longer owns its data folder.
     if (stopped) throw new Error("World storage is closed");
-    assertSafeDataPath(path);
-    const temporary = join(dirname(path), `.web-push-${randomUUID()}.tmp`);
-    try {
-      publishDataFile(temporary, JSON.stringify(next) + "\n");
-      assertSafeDataPath(path);
-      renameSync(temporary, path);
-      registry = next;
-    } finally {
-      rmSync(temporary, { force: true });
-    }
+    // Until the vault has taken the older file's private key (a locked
+    // keychain or a busy vault leaves it there), that copy is the only one
+    // that lasts: keep it, and the next start moves it in.
+    const stored = existsSync(path) ? readStoredRegistry(path) : null;
+    writeRegistry(
+      path,
+      next,
+      stored?.publicKey === next.publicKey ? stored.privateKey : undefined,
+    );
+    registry = next;
   }
 
   if (subject) {
     try {
       assertValidPushSubject(subject);
       assertSafeDataPath(path);
-      if (!existsSync(path))
+      const vault = pushVault(path, options.paths?.root);
+      if (!existsSync(path)) {
+        // The vault keeps the private key before the file names its pair.
+        const keys = webpush.generateVAPIDKeys();
+        vault.set("push.vapid", keys.privateKey);
         publishDataFile(
           path,
-          JSON.stringify({
+          `${JSON.stringify({
             version: 1,
-            ...webpush.generateVAPIDKeys(),
+            publicKey: keys.publicKey,
             devices: [],
-          }),
+          })}\n`,
         );
-      registry = readPushRegistry(path);
+      }
+      // An older file's private key moves into the vault once.
+      vault.migrate();
+      const loaded = readPushRegistry(path);
+      privateKey = readPushKey(vault, loaded);
+      registry = loaded;
       chmodSync(path, 0o600);
     } catch {
       registry = null;
+      privateKey = "";
       warn(
-        "Web Push unavailable: check the VAPID subject and private registry file; existing data was preserved.",
+        "Web Push unavailable: check the VAPID subject, the private registry file and World's vault; existing data was preserved.",
       );
     }
   }
@@ -375,7 +464,7 @@ export function createWebPushService(
         vapidDetails: {
           subject: subject!,
           publicKey: registry.publicKey,
-          privateKey: registry.privateKey,
+          privateKey,
         },
       });
     } catch (error) {

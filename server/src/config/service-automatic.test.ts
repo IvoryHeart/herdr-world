@@ -8,7 +8,11 @@ import {
   resolveServicePaths,
 } from "./service-definitions";
 import { runServiceCommand } from "./service-manager";
-import { loadOrCreateAuthToken } from "./auth-token";
+import {
+  authTokenVaultPath,
+  findAuthToken,
+  loadOrCreateAuthToken,
+} from "./auth-token";
 import { runCli } from "../cli/index";
 
 let cli: TestCli;
@@ -214,8 +218,10 @@ test.each(["linux", "darwin"])(
       if (tty) Object.defineProperty(process.stdout, "isTTY", tty);
       else Reflect.deleteProperty(process.stdout, "isTTY");
     }
-    expect(readFileSync(tokenPath, "utf8").trim()).toBe(token);
-    expect(cli.output.join("\n")).toContain(`Recovery key file: ${tokenPath}`);
+    expect(findAuthToken(tokenPath)).toBe(token);
+    expect(cli.output.join("\n")).toContain(
+      `Recovery key: in World's vault, ${authTokenVaultPath(tokenPath)}`,
+    );
     expect(cli.output.join("\n")).toContain("Open: http://localhost:45678");
     expect(cli.output.join("\n")).not.toContain(token);
     expect(cli.output.join("\n")).not.toContain("?token=");

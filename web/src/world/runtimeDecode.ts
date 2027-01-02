@@ -1,5 +1,6 @@
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseNetworkAccess } from "../../../shared/networkAccess";
+import { parseVaultStatus } from "../../../shared/worldVault";
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
   WORLD_ACTIONS,
@@ -392,6 +393,7 @@ export function parseWorldSnapshotResult(
   // (agentShares.ts), so first paint carries no share parser.
   const shares = Array.isArray(item.shares) ? item.shares : undefined;
   const networkAccess = parseNetworkAccess(item.network_access);
+  const vault = parseVaultStatus(item.vault);
   return {
     ...(typeof item.service_incarnation === "string"
       ? { serviceIncarnation: item.service_incarnation }
@@ -423,6 +425,7 @@ export function parseWorldSnapshotResult(
     ...(sections ? { sections } : {}),
     ...(shares ? { shares } : {}),
     ...(networkAccess ? { networkAccess } : {}),
+    ...(vault ? { vault } : {}),
     ...(usagePrices ? { usagePrices } : {}),
     commands: parseWorldCommands(item.commands),
   };
@@ -456,6 +459,7 @@ export function keepPublished(
       | "sections"
       | "shares"
       | "networkAccess"
+      | "vault"
       | "usagePrices",
   >(
     key: K,
@@ -475,6 +479,7 @@ export function keepPublished(
     sections: keep("sections"),
     shares: keep("shares"),
     networkAccess: keep("networkAccess"),
+    vault: keep("vault"),
     usagePrices: keep("usagePrices"),
     appearance: keepAppearance(before.appearance, next.appearance),
   };
@@ -496,5 +501,6 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.harnesses === before.harnesses &&
   next.shares === before.shares &&
   next.networkAccess === before.networkAccess &&
+  next.vault === before.vault &&
   next.usagePrices === before.usagePrices &&
   next.sections === before.sections;

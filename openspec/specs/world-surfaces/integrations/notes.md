@@ -19,7 +19,10 @@
 - `server/src/features/integrations/`
 - `server/src/integrations/http.ts`
 - `server/src/integrations/registry.ts`
-- `server/src/integrations/vault.ts`
+- `server/src/vault/` (`vault.ts`: the one vault, key place, migration, status; `vault-lock.ts`: the cross-process lock, renamed in with its owner record and taken over under `vault.json.lock.takeover`; `keychain.ts`: probes that never prompt; `vault-watch.ts`: `vault` in `world.snapshot`), `shared/worldVault.ts`; session and Web Push keys: `server/src/config/session-secret.ts`, `server/src/notifications/web-push.ts`
+- `web/src/world/vaultStatusControl.ts` (the Vault tab reads the replica's `vault`; installed by `web/src/world/worldCommands.ts`)
+- `scripts/vault-legacy.fixture.ts` (an older data folder for trying the migration, or `--unreadable`: a vault World can't open)
+- `server/src/cli/vault.ts` (`herdr-world vault show|reset`), the Vault check in `server/src/cli/doctor.ts`
 - `web/src/components/IntegrationsSettings.tsx`
 - `server/src/cli/integration.ts`
 - `server/src/cli/integration-herdr-app.ts` (install, status, sync, export; `herdr-app-files.gen.ts` embeds the files)
@@ -31,6 +34,9 @@
 - `server/src/features/integrations/register.test.ts`
 - `server/src/features/integrations/rpc.test.ts`
 - `server/src/integrations/registry.test.ts`
+- `server/src/vault/vault.test.ts`, `vault-watch.test.ts`, `keychain.test.ts` (fake helpers; never the real keychain); `server/src/world/world-cross-view.test.ts` (one published vault)
+- `server/src/config/session-secret.test.ts`, `server/src/notifications/web-push.test.ts`, `server/src/cli/push.test.ts`, `server/src/cli/vault.test.ts`
+- `scripts/vault-legacy-fixture.test.ts`
 - `web/src/configuration.browser.tsx`
 - `server/src/cli/integration.test.ts`
 - `server/src/cli/integration-herdr-app.test.ts`
@@ -103,9 +109,45 @@ service, never from the browser. A World element missing what it needs (the
 closed warehouse, Work's empty lens, Town with no hosts) offers **Connect**,
 which opens this screen at that row.
 
-The **Vault** tab shows where World keeps the tokens integrations need
-(today only the Jira API token): an owner-only file in World's data
-directory. It lists each token by name with the integration that uses it,
-never its value. A token is entered in its integration's settings and is
-write-only from the browser; links, symlinks or unreadable files are refused. There is no OS keychain backend yet. The registry is read-only
+The **Vault** tab shows where World keeps every secret: **System keychain**
+(macOS Keychain, Windows Credential Manager or Linux Secret Service holds the
+vault's key) or **Encrypted file on this computer** (no keychain reachable
+without a prompt: no screen, a locked keyring or `HERDR_WORLD_VAULT_KEYCHAIN=off`).
+Either way the secrets sit AES-256-GCM sealed in `vault.json` in World's data
+folder. It lists each secret by name with what uses it (the Jira API token, the
+sign-in recovery key, the session signing key, the Web Push private key), never
+a value, says when the keychain is locked or the vault can't be opened (and
+why), and
+names the secrets moved in from older files (`source-secrets*.json`,
+`auth-token`, `session-secret.json`, the private key in `web-push.json`) on
+first start, and any older file it couldn't read (damaged or a link; left in
+place, named in the log too). Only the World service that owns the data folder
+moves them, once it holds the folder's lock; this release's CLI only reads them
+(`session-secret.ts`, `auth-token.ts`, `vault.ts`), so it works beside an older
+World still running on the folder. With the key in the keychain, the sign-in
+recovery key and session key are sealed with an owner-only `vault.key`
+instead, so a locked keychain holds back only the Jira token and the Web Push
+key: sign-in, signed-in devices, the agent CLI and `herdr-world auth rotate`
+keep working. The tab reads the status World publishes in `world.snapshot`, so
+every window agrees and a CLI change (`herdr-world auth rotate`) shows up within
+a few seconds; every vault change holds `vault.json.lock`, so the service and
+the CLI never lose each other's writes (a lock left by a World process that no
+longer runs is taken over at once; a vault held too long by another process
+fails as busy). `herdr-world rollback` stops before a release older than the
+vault until `--yes`, saying who signs out and what stays off. A token is entered in its
+integration's settings and is write-only from the browser; links, symlinks or
+unreadable files are refused. A vault World can't open is never replaced: it
+stays as it is, saves are refused (a Jira token's save says why in Jira's
+row, as every change's result shows in the row it started in), and
+meanwhile World signs with a stand-in session key kept in owner-only
+`session-standin.json`, so `herdr-world open`, `pair` and agents' commands
+keep working while earlier devices wait paused (the CLI keeps the stand-in
+until World restarts, also once the key is back, and `herdr-world auth
+revoke-sessions` refuses until the vault opens); putting its key back and
+restarting brings every secret and those devices back; only `herdr-world vault reset` sets it aside as
+`vault.unreadable-<n>.json` for a new one (`herdr-world vault show` and
+`doctor` report it too). Try the migration with
+`bun scripts/vault-legacy.fixture.ts <new data folder>` (all four older files), and an unreadable vault
+with `--unreadable <new data folder>` (its key waits in `vault.key.right`), then
+a preview on that folder. The registry is read-only
 at `GET /api/world/integrations`; editors join it as they land.

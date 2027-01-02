@@ -4,8 +4,8 @@ Herdr World is one Bun-compiled service and same-origin Web/PWA application. It
 connects to one or more separately running Herdr servers through local sockets or
 OpenSSH. Users do not install Roamgate or a remote World bridge.
 
-Session cookies use a private random signing key, `session-secret.json` in the
-World data directory. It persists across restarts and rotates when the
+Session cookies use a private random signing key kept in
+[World's vault](#worlds-vault) in the World data directory. It persists across restarts and rotates when the
 configured credentials change, invalidating existing sessions. Management
 commands do not create or rotate signing keys.
 
@@ -16,7 +16,7 @@ a development or preview World, give it its own directory with
 `HERDR_WORLD_DATA_DIR=/path/to/folder`. Every World data file then lives there
 unless a per-file override below names another path. Copy `connections.json`
 and `settings.json` into the new folder if the instance should reach the same
-Herdr hosts; never share the auth token, signing key, `web-push.json`, Board or
+Herdr hosts; never share the vault (`vault.json`, `vault.key`), `session-standin.json`, `web-push.json`, Board or
 ledger between running instances. Set it in the service's environment file to
 move the managed service: `herdr-world auth`, `url` and `service install` then
 use the login token in that folder. The lock is `instance.lock` in the data
@@ -445,6 +445,14 @@ the refusal names it. Changes made since that upgrade are lost.
 
 When no matching snapshot exists, the data cannot go back to that version;
 stay on the current one.
+
+Releases before World's vault (0.4.2 and older) can't read `vault.json`, which
+holds the sign-in recovery key, the session key, the Jira token and the Web
+Push key once this version moves them there. Going back to one of them signs
+every browser out (it makes a new recovery key and prints a new link), and
+Jira and Web Push stay off until you update again. Rollback stops before such
+a release and says so; `herdr-world rollback --yes` goes back anyway. Nothing
+is deleted: the vault stays as it is for the next update.
 
 ### Upgrade an npm managed service
 
@@ -924,10 +932,8 @@ Jira or SSH lookup finishes in the background.
 - **Jira Cloud** needs your site (`example.atlassian.net`), account email and an
   [API token](https://id.atlassian.com/manage-profile/security/api-tokens),
   entered in **Settings → Integrations**. The site and email are saved in
-  `settings.json` (`custom.world_sources`); the token is saved in World's vault, an owner-only
-  `source-secrets.json` (or `source-secrets-<hash>.json` beside a custom
-  `HERDR_WORLD_SETTINGS_PATH`) in World's data directory and is never sent to the
-  browser. Changing the site or email removes the saved token. The filter defaults to `(assignee = currentUser() OR watcher =
+  `settings.json` (`custom.world_sources`); the token is saved in World's vault (see
+  [World's vault](#worlds-vault)) and is never sent to the browser. Changing the site or email removes the saved token. The filter defaults to `(assignee = currentUser() OR watcher =
   currentUser()) AND (statusCategory != Done OR updated >= -7d) ORDER BY updated DESC`;
   up to 100 tickets are read.
 
@@ -1040,7 +1046,7 @@ add devices with **Settings → Add a device** or `herdr-world pair` (QR code an
 6-digit code, one use, two minutes). **Settings → Devices and password** lists
 devices, signs them out and sets your own password (15 characters or more);
 setting, changing or removing it signs every device out, and the browser you
-used continues on a new session. The generated token stays a recovery key (`herdr-world url`). A
+used continues on a new session. The generated token stays a recovery key, kept in World's vault (`herdr-world auth show --reveal`). A
 World started by hand listens only on 127.0.0.1 until **Let devices on my
 network connect** is on. A symlinked user configuration root (for example `.config`)
 is supported, while links inside World's own state directory remain rejected.
@@ -1066,6 +1072,71 @@ exposing the listener beyond loopback.
 
 World is a trusted single-user administration tool. It does not provide rate
 limiting, multi-user roles, or a sandbox.
+
+### World's vault
+
+World keeps its secrets (integration tokens such as the Jira API token, the
+generated sign-in recovery key, the session signing key and the Web Push
+private key) in one vault: `vault.json` in its data folder,
+encrypted with AES-256-GCM and readable only by your user. **Settings →
+Integrations → Vault** says where its key is and lists the secrets by name,
+never their values, and every open World window shows the same list, including
+a change made from the CLI; `herdr-world auth show --reveal` prints the
+recovery key. The service and the CLI take turns on `vault.json.lock` for every
+change, so neither loses the other's write.
+
+- **System keychain.** When the macOS Keychain, Windows Credential Manager or
+  Linux Secret Service answers without a prompt, the vault's key is kept there
+  (service `herdr-world-vault`). A copy of the data folder, a backup or a
+  synced folder alone reveals nothing for the integration tokens and the Web
+  Push key. The sign-in recovery key and session key are sealed with an
+  owner-only `vault.key` instead, so a locked keychain never stops sign-in,
+  signed-in devices or the agent CLI; anything that can read your files can
+  read those two. While the keychain is locked World keeps running without
+  waiting on it: integrations read their token again once it is unlocked, and
+  Web Push stays off until World restarts after that, unless an older
+  `web-push.json` still holds its private key. A user service that starts
+  before you sign in to the desktop waits the same way. A vault an earlier
+  build made keeps its sign-in keys in the keychain until it is opened once;
+  while that keychain is locked, sign-in links, codes, your own password and
+  the agent CLI work, and devices signed in earlier come back once it is
+  unlocked and World restarts.
+- **Encrypted file on this computer.** With no keychain in reach (no screen, a
+  server, a locked keyring at the first start, or `HERDR_WORLD_VAULT_KEYCHAIN=off`),
+  the key is in `vault.key` beside the vault, also owner-only. That keeps
+  secrets out of logs, the browser and a copied `vault.json`, but anyone or
+  anything that can read your files (another process running as you, a full
+  copy of the folder) can read both.
+
+World picks the key's place when it first makes the vault and keeps it; set
+`HERDR_WORLD_VAULT_KEYCHAIN=off` before the first start to keep it in the file.
+On first start after an upgrade, World moves the older plain files
+(`source-secrets*.json`, `auth-token`, `session-secret.json`) and the private
+key in an older `web-push.json` into the vault, removing each one (or, for
+`web-push.json`, its private key) only after the vault returns its value; while the keychain is locked it keeps
+reading the older integration and push files and moves them later. The log and
+the Vault tab name what moved, and any older file World couldn't read (damaged,
+or a link), which stays in place unused. Only the World service moves them; the
+CLI of this release only reads them, so it works beside a World of an older
+release still running on the same folder and leaves its files as they are.
+
+If World can't open its vault (a damaged `vault.json`, or its key is missing or
+different: a restored or synced folder without `vault.key`, a new or reset
+keychain), it never replaces it. It keeps the vault as it is, refuses to save
+secrets, and says why on the Vault tab, in the log, in `herdr-world vault show`
+and in `herdr-world doctor`. Until then `herdr-world open`, `herdr-world pair`,
+sign-in codes and your own password still sign you in, and agents' commands
+keep working: World signs with a stand-in session key, kept owner-only in
+`session-standin.json` so this computer's CLI uses it too, until World restarts.
+Devices signed in earlier and the recovery key work again once the vault opens.
+`herdr-world auth revoke-sessions` refuses meanwhile, because those devices would
+come back with the vault's key; run it once the vault opens again. Put the right
+key back and restart World, and every secret is back. If the key is truly gone, `herdr-world vault reset` keeps the
+old vault as `vault.unreadable-<n>.json` (with its `vault.key` as
+`vault.unreadable-<n>.key`), lets World start a new one and restarts the
+service: devices sign in again with the new recovery key, integration tokens
+are entered again, and Web Push stays off until you move `web-push.json`
+aside, restart and re-enroll each browser.
 
 ## Native HTTPS
 
@@ -1121,11 +1192,13 @@ HTTPS operator contact, not a delivery destination. The default is the World
 repository's issues URL. An explicitly empty value disables server push;
 unsetting it restores the default. Restart World after changing its environment.
 
-Private VAPID keys and subscriptions live in
+The VAPID public key and subscriptions live in
 `~/.config/herdr-world/web-push.json` on Unix or
-`%APPDATA%\herdr-world\web-push.json` on Windows. Override the file with
-`HERDR_WORLD_WEB_PUSH_PATH`. Protect and back up this file, never share or commit
-it, and use one World process per file. Corrupt data is preserved and push is
+`%APPDATA%\herdr-world\web-push.json` on Windows; the private key is in
+[World's vault](#worlds-vault). Override the file with
+`HERDR_WORLD_WEB_PUSH_PATH`. Back up this file with the vault, never share or
+commit either, and use one World process per file. Corrupt data, or a private
+key missing from the vault or not matching the file, is preserved and push is
 disabled rather than silently rotating keys. After intentional key replacement,
 reopen World and re-enroll each browser.
 

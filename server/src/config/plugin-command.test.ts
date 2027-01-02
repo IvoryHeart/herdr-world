@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { findAuthToken } from "./auth-token";
 import { computeUrl, readServiceEnv, runPluginCommand } from "./plugin-command";
 import { runServiceCommand } from "./service-manager";
 
@@ -203,7 +204,8 @@ for (const [verb, exitCode, definitionType] of [
         expect(readFileSync(join(configDir, "herdr-world.env"), "utf8")).toBe(
           config,
         );
-        expect(readFileSync(join(configDir, "auth-token"), "utf8")).toBe(token);
+        // The older token file is kept, or moved into the vault unchanged.
+        expect(findAuthToken(join(configDir, "auth-token"))).toBe(token);
         if (definitionType === "custom") {
           expect(readFileSync(definition, "utf8")).toBe(previous);
           expect(existsSync(join(root, "service.log"))).toBe(false);

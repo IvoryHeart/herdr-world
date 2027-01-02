@@ -1,10 +1,12 @@
-import { existsSync } from "node:fs";
-import { rotateAuthToken } from "../config/auth-token";
+import { authTokenVaultPath, rotateAuthToken } from "../config/auth-token";
 import {
+  readWorldCliToken,
   revokeSessionSecret,
   sessionSecretPath,
+  sessionSecretVaultPath,
 } from "../config/session-secret";
 import { getLanIPs } from "../config/server-config";
+import { VaultUnavailableError } from "../vault/vault";
 import {
   type CliCommand,
   type CliContext,
@@ -33,8 +35,8 @@ Usage:
   herdr-world auth rotate [--no-restart]
   herdr-world auth revoke-sessions [--no-restart]
 
-show             print the login method, token file and PIN state; the token
-                 is masked unless --reveal is given
+show             print the login method, where the token is kept and the PIN
+                 state; the token is masked unless --reveal is given
 rotate           replace the generated login token, which also signs out every
                  browser, then restart the running service and print new URLs
 revoke-sessions  sign out every browser without changing the token or password
@@ -50,6 +52,15 @@ function mask(token: string): string {
 }
 
 function finish(context: CliContext, restart: boolean): number {
+  return restartToApply(context, restart, "auth");
+}
+
+/** Restart a running managed service so a credential change applies. */
+export function restartToApply(
+  context: CliContext,
+  restart: boolean,
+  command: string,
+): number {
   if (!restart) {
     context.log("Restart Herdr World to apply: `herdr-world service restart`.");
     return EXIT_OK;
@@ -58,7 +69,7 @@ function finish(context: CliContext, restart: boolean): number {
   try {
     code = restartRunningService(context);
   } catch (error) {
-    context.error(`herdr-world auth: ${(error as Error).message}`);
+    context.error(`herdr-world ${command}: ${(error as Error).message}`);
     return EXIT_FAILURE;
   }
   if (code === null) {
@@ -97,15 +108,27 @@ export const authCommand: CliCommand = {
       });
       const token =
         access.token && (values.reveal ? access.token : mask(access.token));
+      // The signing secret is in World's vault (an older file is read too).
+      let secretExists = false;
+      let secretError: string | undefined;
+      try {
+        secretExists = readWorldCliToken(secretPath) !== null;
+      } catch (error) {
+        secretError = (error as Error).message;
+      }
       if (values.json) {
         printJson(context, {
           method: access.auth,
-          token_path: access.auth === "token" ? access.tokenPath : undefined,
+          vault_path:
+            access.auth === "token"
+              ? authTokenVaultPath(access.tokenPath)
+              : undefined,
           token: access.auth === "token" ? (token ?? null) : undefined,
           token_error: access.tokenError,
           pin_enabled: access.pinEnabled,
-          session_secret_path: secretPath,
-          session_secret_exists: existsSync(secretPath),
+          session_secret_path: sessionSecretVaultPath(secretPath),
+          session_secret_exists: secretExists,
+          session_secret_error: secretError,
         });
         return EXIT_OK;
       }
@@ -116,12 +139,12 @@ export const authCommand: CliCommand = {
       } else {
         context.log("Login: generated token");
         context.log(
-          `Token file: ${displayPath(access.tokenPath, context.runtime)}`,
+          `Kept in: World's vault, ${displayPath(authTokenVaultPath(access.tokenPath), context.runtime)}`,
         );
         context.log(
           `Token: ${
             access.tokenError
-              ? `invalid (${access.tokenError}); run \`herdr-world auth rotate\``
+              ? `can't be read (${access.tokenError}); ${access.tokenInVault ? "see `herdr-world vault show`" : "run `herdr-world auth rotate`"}`
               : (token ?? "(not created yet)")
           }`,
         );
@@ -151,7 +174,7 @@ export const authCommand: CliCommand = {
       const tokenPath = generatedTokenPath(setup);
       const token = rotateAuthToken(tokenPath);
       context.log(
-        `Rotated the login token in ${displayPath(tokenPath, context.runtime)}.`,
+        `Rotated the login token in World's vault, ${displayPath(authTokenVaultPath(tokenPath), context.runtime)}.`,
       );
       context.log(
         "Every signed-in browser must sign in again with the new URL.",
@@ -166,7 +189,20 @@ export const authCommand: CliCommand = {
     }
 
     if (action === "revoke-sessions") {
-      const removed = revokeSessionSecret(secretPath);
+      let removed: boolean;
+      try {
+        removed = revokeSessionSecret(secretPath);
+      } catch (error) {
+        if (!(error instanceof VaultUnavailableError)) throw error;
+        // Its old key would come back with the vault, and every browser with it.
+        context.error(
+          `herdr-world auth: no browser was signed out. ${error.message}`,
+        );
+        context.error(
+          "Sign every browser out once World can open its vault again (see `herdr-world vault show`).",
+        );
+        return EXIT_FAILURE;
+      }
       context.log(
         removed
           ? "Discarded the session signing secret; every browser must sign in again."

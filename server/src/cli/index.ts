@@ -28,8 +28,14 @@ import { pairCommand } from "./sign-in";
 import { serviceRuntime } from "./service-context";
 import { runServiceLogs } from "./service-logs";
 import { createUpdateCommand, rollbackCommand } from "./update";
-import { supportedWorldSchema, WORLD_SCHEMA_FLAG } from "./rollback-schema";
+import {
+  supportedVaultFormat,
+  supportedWorldSchema,
+  WORLD_SCHEMA_FLAG,
+  WORLD_VAULT_FLAG,
+} from "./rollback-schema";
 import { urlCommand } from "./url";
+import { vaultCommand } from "./vault";
 import { worldCommands } from "./world";
 import { WORLD_SKILL } from "./world-skill";
 import { createShipyardCommand } from "./shipyard";
@@ -114,6 +120,7 @@ export function cliCommands(
     urlCommand,
     configCommand,
     authCommand,
+    vaultCommand,
     createConnectionsCommand(),
     createWeatherCommand(),
     createPushCommand(),
@@ -170,6 +177,11 @@ export async function runCli(
   if (first === WORLD_SCHEMA_FLAG) {
     // Read by an older or newer executable's `rollback` before it swaps.
     context.log(String(supportedWorldSchema()));
+    return EXIT_OK;
+  }
+  if (first === WORLD_VAULT_FLAG) {
+    // Read by a later executable's `rollback`: this one reads World's vault.
+    context.log(String(supportedVaultFormat()));
     return EXIT_OK;
   }
   if (first === undefined || first.startsWith("-")) return null;

@@ -17,6 +17,8 @@ import type { AgentIntegration } from "./components/AgentIntegrationsSettings";
 import { GlobalTooltip } from "./components/GlobalTooltip";
 import { __storeTesting, OperationalContext, store } from "./store";
 import { worldSourcesStore } from "./world/worldSources";
+import { provideVaultStatus } from "./world/vaultStatusControl";
+import type { VaultStatus } from "../../shared/worldVault";
 import {
   integrationsFixtureEnabled,
   resetIntegrationsFixture,
@@ -269,22 +271,37 @@ const integrationsSnapshot = () => ({
       control: "metrics",
     },
   ],
-  vault: {
-    backend: "file",
-    label: "Private file",
-    detail: "Readable only by the user that runs World.",
-    secrets: [
-      { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
-    ],
-  },
+});
+// The Vault tab reads World's published status (world.snapshot `vault`),
+// handed over as the World app does (installSettingsControls).
+const publishedVault: VaultStatus = {
+  backend: "file",
+  label: "Encrypted file on this computer",
+  detail: "Secrets are encrypted in World's data folder.",
+  secrets: [
+    { name: "jira.token", label: "Jira API token", usedBy: "source:jira" },
+  ],
+  moved: ["Jira API token"],
+  notMoved: ["Web Push private key"],
+};
+provideVaultStatus({
+  get: () => publishedVault,
+  subscribe: () => () => {},
 });
 let registryReads = 0;
+// The next Jira save is refused, as while World can't open its vault.
+let refuseJira = false;
+const JIRA_REFUSAL = "World can't open its vault: test refusal.";
 const worldFetch = (url: string, init?: RequestInit) => {
   if (url === "/api/world/integrations") {
     registryReads++;
     return Response.json(integrationsSnapshot());
   }
-  if (url === "/api/world/sources" || url.startsWith("/api/world/sources?"))
+  if (
+    url === "/api/world/sources" ||
+    url.startsWith("/api/world/sources?") ||
+    url === "/api/world/sources/refresh"
+  )
     return Response.json({
       observedAt: 1,
       refreshing: false,
@@ -294,6 +311,10 @@ const worldFetch = (url: string, init?: RequestInit) => {
       actions: [],
     });
   const source = /^\/api\/world\/sources\/(github|jira)$/u.exec(url)?.[1];
+  if (source === "jira" && init?.method === "PUT" && refuseJira) {
+    refuseJira = false;
+    return Response.json({ error: JIRA_REFUSAL }, { status: 503 });
+  }
   if (source && init?.method === "PUT") {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     sourceRequests.push({ id: source, body });
@@ -756,8 +777,18 @@ async function integrationsScreen(dialog: Element) {
   check(
     !dialog.querySelector(".integration-row[data-integration]") &&
       !!token?.textContent?.includes("Jira API token") &&
-      token.textContent.includes("Used by Jira."),
-    "the Vault tab does not name what it holds",
+      token.textContent.includes("Used by Jira.") &&
+      !!dialog
+        .querySelector("[data-vault-backend]")
+        ?.textContent?.startsWith("Encrypted file on this computer.") &&
+      dialog.querySelector("[data-vault-moved]")?.textContent ===
+        "Moved in from older files: Jira API token." &&
+      !!dialog
+        .querySelector("[data-vault-not-moved]")
+        ?.textContent?.startsWith(
+          "Couldn't read the older file holding: Web Push private key (damaged, or not a plain file).",
+        ),
+    "the Vault tab does not name what it holds, where, and what moved in",
   );
   openKind("runtime");
   check(
@@ -824,6 +855,35 @@ async function integrationsScreen(dialog: Element) {
   check(
     sourceRequests.length === 2,
     "Connect Jira acted before its settings were filled in",
+  );
+  // A refused save says why beside its button, not below the whole list.
+  refuseJira = true;
+  const pressIn = (scope: string, text: string) => {
+    const found = Array.from(
+      dialog.querySelectorAll<HTMLButtonElement>(`${scope} button`),
+    ).find((element) => element.textContent?.trim() === text);
+    if (!found) throw new Error(`Missing button: ${text}`);
+    flushSync(() => found.click());
+  };
+  pressIn('form[aria-label="Jira settings"]', "Save Jira");
+  await waitFor(
+    () =>
+      dialog
+        .querySelector('[data-integration="source:jira"] [role="alert"]')
+        ?.textContent?.includes(JIRA_REFUSAL) === true,
+  );
+  check(
+    !dialog.querySelector('.integrations-settings > [role="alert"]'),
+    "A refused Jira save also showed its reason below the list",
+  );
+  // The next change replaces it.
+  pressIn(".integrations-settings", "Refresh Sources");
+  await waitFor(
+    () =>
+      !dialog.querySelector('[role="alert"]') &&
+      dialog
+        .querySelector('.integrations-settings > [role="status"]')
+        ?.textContent?.includes("Sources refreshed.") === true,
   );
   // Jira's own actions stay at every width, phones too (#1932): Save and
   // Remove token are shown, a tap at their centre reaches them, and they act.

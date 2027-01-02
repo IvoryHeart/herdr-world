@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import {
+  pushVault,
+  readPushKey,
   readPushRegistry,
   sendPushRequest,
   webPushPath,
@@ -64,10 +66,8 @@ export function createPushCommand(
         );
         return EXIT_FAILURE;
       }
-      const path = webPushPath(
-        setup.env,
-        runtimeDataRoot(context.runtime, setup.env),
-      );
+      const root = runtimeDataRoot(context.runtime, setup.env);
+      const path = webPushPath(setup.env, root);
       if (!existsSync(path)) {
         context.error(
           `herdr-world push: no push registry at ${displayPath(path, context.runtime)}; enable Task notifications in a browser first.`,
@@ -79,6 +79,13 @@ export function createPushCommand(
         context.error(
           "herdr-world push: no devices are enrolled; enable Task notifications in a browser first.",
         );
+        return EXIT_FAILURE;
+      }
+      let privateKey: string;
+      try {
+        privateKey = readPushKey(pushVault(path, root), registry);
+      } catch (error) {
+        context.error(`herdr-world push: ${(error as Error).message}.`);
         return EXIT_FAILURE;
       }
       const payload = JSON.stringify({
@@ -98,7 +105,7 @@ export function createPushCommand(
               vapidDetails: {
                 subject,
                 publicKey: registry.publicKey,
-                privateKey: registry.privateKey,
+                privateKey,
               },
             });
             return { provider, ok: true as const };

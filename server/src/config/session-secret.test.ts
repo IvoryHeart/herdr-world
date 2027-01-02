@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -17,11 +17,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { openVault, VaultUnavailableError } from "../vault/vault";
 import { dataRoot } from "./data-paths";
 import {
   loadOrCreateSessionSecret,
+  readWorldCliToken,
   revokeSessionSecret,
   sessionSecretPath,
+  worldCliToken,
 } from "./session-secret";
 
 const tempDirs: string[] = [];
@@ -38,12 +41,54 @@ function sessionPath(home = tempHome()): string {
   return join(home, "data", "session-secret.json");
 }
 
+/** The data folder's vault, as World opens it with the keychain off. */
+const vaultOf = (path: string) =>
+  openVault({ path: join(dirname(path), "vault.json"), keyStore: null });
+
 function storedState(path: string): {
   version: number;
   secret: string;
   credentialFingerprint: string;
 } {
-  return JSON.parse(readFileSync(path, "utf8"));
+  return JSON.parse(vaultOf(path).get("session.secret") ?? "null");
+}
+
+/** What the data folder holds once World keeps the key in its vault. */
+const VAULT_FILES = ["vault.json", "vault.key"];
+const files = (path: string) => readdirSync(dirname(path)).sort();
+
+const fingerprint = (secret: string, credentials: string[]) =>
+  createHmac("sha256", Buffer.from(secret, "hex"))
+    .update("herdr-world:session-credentials:v1\0")
+    .update(JSON.stringify([...new Set(credentials)].sort()))
+    .digest("hex");
+
+/** An older release's plain session-secret.json; returns its file text. */
+function writeLegacy(path: string, credentials = [password]): string {
+  const secret = randomBytes(32).toString("hex");
+  const contents = `${JSON.stringify({
+    version: 1,
+    secret,
+    credentialFingerprint: fingerprint(secret, credentials),
+  })}\n`;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeFileSync(path, contents, { mode: 0o600 });
+  return contents;
+}
+
+/** The data folder's vault copied to a new folder beside another key file. */
+function withWrongKey(path: string): string {
+  const next = sessionPath();
+  mkdirSync(dirname(next), { recursive: true, mode: 0o700 });
+  writeFileSync(
+    join(dirname(next), "vault.json"),
+    readFileSync(join(dirname(path), "vault.json")),
+    { mode: 0o600 },
+  );
+  writeFileSync(join(dirname(next), "vault.key"), `${"c".repeat(64)}\n`, {
+    mode: 0o600,
+  });
+  return next;
 }
 
 const childScript = `
@@ -128,15 +173,17 @@ describe("session signing secret", () => {
     expect(state).toEqual({
       version: 1,
       secret,
-      credentialFingerprint: createHmac("sha256", Buffer.from(secret, "hex"))
-        .update("herdr-world:session-credentials:v1\0")
-        .update(JSON.stringify([pin, password].sort()))
-        .digest("hex"),
+      credentialFingerprint: fingerprint(secret, [pin, password]),
     });
-    expect(readFileSync(path, "utf8")).not.toContain(password);
-    expect(readdirSync(dirname(path))).toEqual(["session-secret.json"]);
+    // Sealed in the vault: neither the key nor a credential is in plain text.
+    const sealed = readFileSync(join(dirname(path), "vault.json"), "utf8");
+    expect(sealed).not.toContain(password);
+    expect(sealed).not.toContain(secret);
+    expect(files(path)).toEqual(VAULT_FILES);
     if (process.platform !== "win32") {
-      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(statSync(join(dirname(path), "vault.json")).mode & 0o777).toBe(
+        0o600,
+      );
       expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
     }
   });
@@ -211,7 +258,7 @@ describe("session signing secret", () => {
     expect(separate).not.toBe(shared);
     expect(storedState(join(root, "session-secret.json")).secret).toBe(shared);
     expect(storedState(join(own, "session-secret.json")).secret).toBe(separate);
-    expect(readdirSync(root)).toEqual(["session-secret.json"]);
+    expect(readdirSync(root).sort()).toEqual(VAULT_FILES);
   });
 
   test("fingerprints the credential set without mutating the caller", () => {
@@ -241,7 +288,7 @@ describe("session signing secret", () => {
       return secret;
     });
     expect(new Set(secrets).size).toBe(sets.length);
-    expect(readdirSync(dirname(path))).toEqual(["session-secret.json"]);
+    expect(files(path)).toEqual(VAULT_FILES);
   });
 
   test("does not confuse concatenated or escaped credentials", () => {
@@ -252,21 +299,136 @@ describe("session signing secret", () => {
     ).toBe(sets.length);
   });
 
-  test("repairs permissions on existing state and preserves the signing key", () => {
-    if (process.platform === "win32") return;
+  test("moves an older plain file into the vault and keeps its signing key", () => {
     const path = sessionPath();
-    const secret = loadOrCreateSessionSecret([password], path);
-    chmodSync(path, 0o644);
-    expect(loadOrCreateSessionSecret([password], path)).toBe(secret);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    loadOrCreateSessionSecret([password, pin], path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    const legacy = JSON.parse(writeLegacy(path));
+    if (process.platform !== "win32") chmodSync(path, 0o644);
+    // Every browser stays signed in: the same key, now in the vault.
+    expect(loadOrCreateSessionSecret([password], path)).toBe(legacy.secret);
+    expect(existsSync(path)).toBeFalse();
+    expect(storedState(path)).toEqual(legacy);
+    expect(files(path)).toEqual(VAULT_FILES);
+    expect(loadOrCreateSessionSecret([password], path)).toBe(legacy.secret);
+    // A rotation afterwards replaces it in the vault, never in a file.
+    expect(loadOrCreateSessionSecret([password, pin], path)).not.toBe(
+      legacy.secret,
+    );
+    expect(files(path)).toEqual(VAULT_FILES);
   });
 
-  test("rejects malformed or unsupported state without replacing it", () => {
+  test("an older file still there wins over the vault until it is moved", () => {
+    const path = sessionPath();
+    const kept = loadOrCreateSessionSecret([password], path);
+    const legacy = JSON.parse(writeLegacy(path));
+    expect(loadOrCreateSessionSecret([password], path)).toBe(legacy.secret);
+    expect(legacy.secret).not.toBe(kept);
+    expect(storedState(path).secret).toBe(legacy.secret);
+    expect(existsSync(path)).toBeFalse();
+  });
+
+  test("the CLI reads an older plain file where it is; only a listener's start moves it", () => {
+    // A World of an older release still runs on this folder and signs with
+    // the file's key; its own CLI reads the file too.
+    const path = sessionPath();
+    const contents = writeLegacy(path);
+    const legacy = JSON.parse(contents);
+    if (process.platform !== "win32") chmodSync(path, 0o640);
+    const before = statSync(path);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+    expect(readFileSync(path, "utf8")).toBe(contents);
+    expect(statSync(path).mode).toBe(before.mode);
+    expect(statSync(path).ctimeMs).toBe(before.ctimeMs);
+    expect(files(path)).toEqual(["session-secret.json"]);
+
+    // This release's World starts on the folder: the same key, in the vault.
+    expect(loadOrCreateSessionSecret([password], path)).toBe(legacy.secret);
+    expect(files(path)).toEqual(VAULT_FILES);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+  });
+
+  test("keeps a stand-in for the CLI while World can't open its vault; the vault's key wins again", () => {
+    const first = sessionPath();
+    const original = loadOrCreateSessionSecret([password], first);
+    const key = readFileSync(join(dirname(first), "vault.key"), "utf8");
+    const path = withWrongKey(first);
+    const vault = readFileSync(join(dirname(path), "vault.json"), "utf8");
+    // The running World and this computer's CLI sign with the same key, on
+    // every start until the vault opens.
+    const standIn = loadOrCreateSessionSecret([password], path);
+    expect(standIn).not.toBe(original);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(standIn));
+    expect(loadOrCreateSessionSecret([password], path)).toBe(standIn);
+    const standInFile = join(dirname(path), "session-standin.json");
+    if (process.platform !== "win32")
+      expect(statSync(standInFile).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(dirname(path), "vault.json"), "utf8")).toBe(vault);
+    // Its key is back, but World still signs with the stand-in until it
+    // restarts: so does the CLI.
+    writeFileSync(join(dirname(path), "vault.key"), key);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(standIn));
+    // On restart the vault's signing key wins, and the stand-in goes.
+    expect(loadOrCreateSessionSecret([password], path)).toBe(original);
+    expect(existsSync(standInFile)).toBeFalse();
+    expect(readWorldCliToken(path)).toBe(worldCliToken(original));
+  });
+
+  test("a new vault after a reset takes the stand-in in; revoking refuses while the vault can't open", () => {
+    const first = sessionPath();
+    const original = loadOrCreateSessionSecret([password], first);
+    const key = readFileSync(join(dirname(first), "vault.key"), "utf8");
+    const path = withWrongKey(first);
+    const standIn = loadOrCreateSessionSecret([password], path);
+    const standInFile = join(dirname(path), "session-standin.json");
+    expect(vaultOf(path).reset()).not.toBeNull();
+    expect(loadOrCreateSessionSecret([password], path)).toBe(standIn);
+    expect(storedState(path).secret).toBe(standIn);
+    expect(existsSync(standInFile)).toBeFalse();
+
+    const other = withWrongKey(first);
+    loadOrCreateSessionSecret([password], other);
+    const otherStandIn = loadOrCreateSessionSecret([password], other);
+    const vault = readFileSync(join(dirname(other), "vault.json"), "utf8");
+    // The vault's own key would come back with its key, and every browser
+    // signed in before with it: refuse, and change nothing.
+    expect(() => revokeSessionSecret(other)).toThrow(VaultUnavailableError);
+    expect(existsSync(join(dirname(other), "session-standin.json"))).toBeTrue();
+    expect(readFileSync(join(dirname(other), "vault.json"), "utf8")).toBe(
+      vault,
+    );
+    expect(readWorldCliToken(other)).toBe(worldCliToken(otherStandIn));
+    // With the key back, revoking removes the vault's key and the stand-in.
+    writeFileSync(join(dirname(other), "vault.key"), key);
+    expect(revokeSessionSecret(other)).toBe(true);
+    expect(
+      existsSync(join(dirname(other), "session-standin.json")),
+    ).toBeFalse();
+    expect(readWorldCliToken(other)).toBeNull();
+    expect(loadOrCreateSessionSecret([password], other)).not.toBe(original);
+  });
+
+  test("rejects malformed state in the vault without replacing it", () => {
     const path = sessionPath();
     loadOrCreateSessionSecret([password], path);
     const state = storedState(path);
+    for (const value of [
+      "{broken",
+      "null",
+      JSON.stringify({ ...state, version: 2 }),
+      JSON.stringify({ ...state, unexpected: true }),
+    ]) {
+      vaultOf(path).set("session.secret", value);
+      expect(() => loadOrCreateSessionSecret(["changed"], path)).toThrow(
+        "Invalid session signing state in World's vault",
+      );
+      expect(vaultOf(path).get("session.secret")).toBe(value);
+    }
+  });
+
+  test("rejects malformed or unsupported older files without replacing them", () => {
+    const path = sessionPath();
+    const state = JSON.parse(writeLegacy(path));
+    rmSync(path);
     const invalid = [
       "",
       "{broken",
@@ -290,15 +452,14 @@ describe("session signing secret", () => {
         "Invalid session signing state",
       );
       expect(readFileSync(path, "utf8")).toBe(contents);
-      expect(readdirSync(dirname(path))).toEqual(["session-secret.json"]);
+      expect(files(path)).toEqual(["session-secret.json"]);
     }
   });
 
   test("fails closed on unreadable state", () => {
     if (process.platform === "win32" || process.getuid?.() === 0) return;
     const path = sessionPath();
-    loadOrCreateSessionSecret([password], path);
-    const contents = readFileSync(path, "utf8");
+    const contents = writeLegacy(path);
     chmodSync(path, 0);
     try {
       expect(() => loadOrCreateSessionSecret(["changed"], path)).toThrow();
@@ -311,9 +472,8 @@ describe("session signing secret", () => {
   test("rejects state-file symlinks, including dangling ones", () => {
     const home = tempHome();
     const path = sessionPath(home);
-    loadOrCreateSessionSecret([password], path);
     const target = join(home, "target");
-    const contents = readFileSync(path, "utf8");
+    const contents = writeLegacy(path);
     writeFileSync(target, contents);
     rmSync(path);
     symlinkSync(target, path);
@@ -348,8 +508,7 @@ describe("session signing secret", () => {
   test("rejects hard-linked signing state", () => {
     const home = tempHome();
     const path = sessionPath(home);
-    loadOrCreateSessionSecret([password], path);
-    const original = readFileSync(path, "utf8");
+    const original = writeLegacy(path);
     linkSync(path, join(home, "hard-link"));
     expect(() => loadOrCreateSessionSecret([password, pin], path)).toThrow(
       "Invalid session signing state file",
@@ -379,7 +538,7 @@ describe("session signing secret", () => {
   test("times out safely instead of stealing even an old orphan lock", () => {
     const path = sessionPath();
     loadOrCreateSessionSecret([password], path);
-    const original = readFileSync(path, "utf8");
+    const original = JSON.stringify(storedState(path));
     mkdirSync(`${path}.lock`);
     utimesSync(`${path}.lock`, new Date(0), new Date(0));
     const start = performance.now();
@@ -387,7 +546,7 @@ describe("session signing secret", () => {
       "remove this lock only after stopping all processes sharing this state",
     );
     expect(performance.now() - start).toBeLessThan(8_000);
-    expect(readFileSync(path, "utf8")).toBe(original);
+    expect(JSON.stringify(storedState(path))).toBe(original);
     expect(existsSync(`${path}.lock`)).toBeTrue();
     rmSync(`${path}.lock`, { recursive: true });
     expect(loadOrCreateSessionSecret([password, pin], path)).not.toBe(
@@ -401,7 +560,7 @@ describe("session signing secret", () => {
     expect(new Set(secrets).size).toBe(1);
     expect(storedState(path).secret).toBe(secrets[0]);
     expect(loadOrCreateSessionSecret([password, pin], path)).toBe(secrets[0]);
-    expect(readdirSync(dirname(path))).toEqual(["session-secret.json"]);
+    expect(files(path)).toEqual(VAULT_FILES);
   }, 15_000);
 
   test("concurrent rotations converge and do not revive a previous signing secret", async () => {
@@ -415,7 +574,7 @@ describe("session signing secret", () => {
     expect(reverted[0]).not.toBe(original);
     expect(reverted[0]).not.toBe(changed[0]);
     expect(storedState(path).secret).toBe(reverted[0]);
-    expect(readdirSync(dirname(path))).toEqual(["session-secret.json"]);
+    expect(files(path)).toEqual(VAULT_FILES);
   }, 15_000);
 
   test("waits for a live subprocess lock holder before reading or rotating", async () => {
@@ -468,7 +627,14 @@ describe("revokeSessionSecret", () => {
     const original = loadOrCreateSessionSecret([password], path);
     expect(revokeSessionSecret(path)).toBe(true);
     expect(existsSync(path)).toBe(false);
+    expect(vaultOf(path).get("session.secret")).toBeUndefined();
     expect(loadOrCreateSessionSecret([password], path)).not.toBe(original);
+    // An older release's file is revoked as well.
+    const legacy = JSON.parse(writeLegacy(path));
+    expect(revokeSessionSecret(path)).toBe(true);
+    expect(existsSync(path)).toBe(false);
+    expect(vaultOf(path).get("session.secret")).toBeUndefined();
+    expect(loadOrCreateSessionSecret([password], path)).not.toBe(legacy.secret);
   });
 
   test("keys the path by the data folder like startup does", () => {

@@ -37,6 +37,13 @@ describe("runCli", () => {
     expect(cli.output).toEqual([String(worldMigrations.length)]);
   });
 
+  test("--world-vault prints the newest vault format this executable reads", async () => {
+    cli = createTestCli();
+    const { VAULT_FORMAT } = await import("../vault/vault");
+    expect(await runCli(["--world-vault"], cli.context)).toBe(EXIT_OK);
+    expect(cli.output).toEqual([String(VAULT_FORMAT)]);
+  });
+
   test("rejects unknown commands with a usage exit code", async () => {
     cli = createTestCli();
     expect(await runCli(["sevrice"], cli.context)).toBe(EXIT_USAGE);
