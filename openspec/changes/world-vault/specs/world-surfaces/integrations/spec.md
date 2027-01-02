@@ -22,8 +22,18 @@ reason; a closed storage owner SHALL refuse writes.
 - **THEN** World starts without replacing it, refuses to save secrets, and the
   Vault tab, the log and `herdr-world vault show` say why
 - **AND** putting the right key back and restarting brings every secret back
+- **AND** until World restarts, this computer's agent CLI keeps signing with the
+  key the running World signs with, also after the right key is back
 - **AND** only `herdr-world vault reset` sets it aside under a numbered name and
   lets World start a new vault
+
+#### Scenario: Signing every browser out while the vault can't be opened
+
+- **WHEN** `herdr-world auth revoke-sessions` runs while World can't open its
+  vault, or while a version 3 keychain vault is locked
+- **THEN** it signs nobody out, says why and changes no file, because the
+  vault's session key would bring earlier devices back with its key
+- **AND** once the vault opens again it signs every browser out for good
 
 #### Scenario: Every World secret in the vault
 
@@ -131,6 +141,29 @@ by secret, in the vault's status and the log.
 - **WHEN** World starts with a `source-secrets.json` that is damaged or a link
 - **THEN** World starts, leaves the file in place, and the Vault tab and the
   log name the secret it couldn't move
+
+### Requirement: Only the owning World service moves older secret files
+
+Only the World service that owns the data folder, once it holds the folder's
+lock, SHALL move an older secret file into the vault. The CLI SHALL only read
+an older file (it wins while it is there, otherwise the vault) and SHALL NOT
+move, remove, narrow or rewrite it, or make a vault to read it; `herdr-world
+auth rotate` SHALL replace an older `auth-token` in place.
+
+#### Scenario: This release's CLI on a folder an older World still runs on
+
+- **WHEN** this release's CLI (`auth show`, `url`, `vault show`, agents'
+  commands) reads a data folder with a plain `session-secret.json`,
+  `auth-token`, `source-secrets.json` and `web-push.json`
+- **THEN** its token matches the older World's, every file is unchanged, and
+  no vault file is made
+
+#### Scenario: Rotating beside an older World
+
+- **WHEN** `herdr-world auth rotate` runs on a data folder with a plain
+  `auth-token`
+- **THEN** the new recovery key is in that `auth-token` file and no vault file
+  is made
 
 ### Requirement: Rollback stops before a release without the vault
 

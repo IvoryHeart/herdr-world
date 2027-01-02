@@ -681,12 +681,21 @@ describe("source secrets", () => {
       }),
       { mode: 0o600 },
     );
+    // The recovery key moves on the same start: World reads it before it
+    // holds the folder, and moves it only once it does (here).
+    const token = "a".repeat(64);
+    writeFileSync(join(root, "auth-token"), `${token}\n`, { mode: 0o600 });
     moveIntoVault(path);
     expect(existsSync(path)).toBe(false);
+    expect(existsSync(join(root, "auth-token"))).toBe(false);
     expect(readFileSync(join(root, "vault.json"), "utf8")).not.toContain(
       "synthetic-old",
     );
     expect(readSourceSecrets(path)).toEqual({ jiraToken: "synthetic-old" });
-    expect(sourceVault(path).status().moved).toEqual(["Jira API token"]);
+    expect(sourceVault(path).get("login.token")).toBe(token);
+    expect(sourceVault(path).status().moved).toEqual([
+      "Jira API token",
+      "Sign-in recovery key",
+    ]);
   });
 });

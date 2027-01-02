@@ -5,6 +5,7 @@ import {
   finishedIdentity,
   worldFinished,
   worldReception,
+  withFinishedStatuses,
 } from "./worldFinished";
 
 const PRINT = "a".repeat(64);
@@ -154,4 +155,57 @@ test("a stale, offline or regenerated host has no finished agents", () => {
     expect(worldFinished([host([pane], extra)], [], none, NOW).entries).toEqual(
       [],
     );
+});
+
+test("a finished, unreviewed idle agent is published done, in its row and counts (#1928)", () => {
+  const counts = (idle: number, done: number) => ({
+    working: 1,
+    idle,
+    blocked: 0,
+    done,
+    unknown: 0,
+  });
+  const connection = {
+    connection_id: "core",
+    snapshot: {
+      panes: [
+        { pane_id: "a", workspace_id: "w1", status: "idle" },
+        { pane_id: "b", workspace_id: "w2", status: "idle" },
+        { pane_id: "c", workspace_id: "w2", status: "working" },
+        { pane_id: "d", workspace_id: "w2", status: "done" },
+      ],
+      coverage: {
+        status: counts(2, 1),
+        by_workspace: [
+          { workspace_id: "w1", status: counts(1, 0) },
+          { workspace_id: "w2", status: counts(1, 1) },
+        ],
+      },
+    },
+  };
+  const other = { ...connection, connection_id: "tui" };
+  const finished = {
+    entries: [
+      { connection_id: "core", pane_id: "b" },
+      { connection_id: "core", pane_id: "d" },
+    ],
+  };
+  const [core, tui] = withFinishedStatuses([connection, other], finished);
+  expect(core!.snapshot.panes.map((pane) => pane.status)).toEqual([
+    "idle",
+    "done",
+    "working",
+    "done",
+  ]);
+  expect(core!.snapshot.coverage).toEqual({
+    status: counts(1, 2),
+    by_workspace: [
+      { workspace_id: "w1", status: counts(1, 0) },
+      { workspace_id: "w2", status: counts(0, 2) },
+    ],
+  });
+  // Another host's same pane IDs are not its finishes; nothing is changed.
+  expect(tui).toBe(other);
+  expect(connection.snapshot.panes[1]!.status).toBe("idle");
+  expect(withFinishedStatuses([connection], undefined)[0]).toBe(connection);
 });

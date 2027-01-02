@@ -20,8 +20,12 @@ import { assertSafeDataPath, dataRoot, replaceDataFile } from "./data-paths";
  * The session signing key lives in World's vault (server/src/vault/vault.ts)
  * as `session.secret`: its state (the key and the fingerprint of the
  * credentials it signs for) as JSON. Older releases kept that state in
- * plain `session-secret.json`; a file still there is read first and moved
- * into the vault, then removed. The file's lock (`session-secret.json.lock`)
+ * plain `session-secret.json`; a file still there is read first. Only the
+ * World service that owns the data folder (a listener's start, under the
+ * data-folder and session locks) moves it into the vault and removes it:
+ * the CLI may be reading the folder of a World of an older release, which
+ * keeps signing with that file's key and whose own CLI still reads it, so
+ * the CLI only reads and never writes, moves or removes it. The file's lock (`session-secret.json.lock`)
  * still keeps one rotation decision whole across processes; the vault takes
  * its own lock inside it, never the other way round.
  *
@@ -77,8 +81,11 @@ function parseSessionState(value: unknown, where: string): SessionSecretState {
 }
 
 /** An older release's plain `session-secret.json`, if one is still there. */
-function readLegacySessionSecret(path: string): SessionSecretState | undefined {
-  return readStateFile(path);
+function readLegacySessionSecret(
+  path: string,
+  owned = false,
+): SessionSecretState | undefined {
+  return readStateFile(path, owned);
 }
 
 /** The stand-in key's file beside `path`. */
@@ -86,8 +93,15 @@ function standInPath(path: string): string {
   return join(dirname(resolve(path)), "session-standin.json");
 }
 
-/** A plain owner-only signing state file, if it is there. */
-function readStateFile(path: string): SessionSecretState | undefined {
+/**
+ * A plain owner-only signing state file, if it is there. `repair`: narrow
+ * its mode back to owner-only; only the service that owns the folder does,
+ * every other reader leaves the file exactly as it is.
+ */
+function readStateFile(
+  path: string,
+  repair = false,
+): SessionSecretState | undefined {
   assertSafeDataPath(path);
   let fd: number;
   try {
@@ -115,7 +129,8 @@ function readStateFile(path: string): SessionSecretState | undefined {
       });
     }
     const valid = parseSessionState(state, path);
-    fchmodSync(fd, 0o600);
+    if (repair && process.platform !== "win32" && (stat.mode & 0o077) !== 0)
+      fchmodSync(fd, 0o600);
     return valid;
   } finally {
     closeSync(fd);
@@ -137,7 +152,7 @@ function sessionVault(path: string) {
     legacy: {
       "session.secret": {
         read: () => {
-          const state = readLegacySessionSecret(path);
+          const state = readLegacySessionSecret(path, true);
           return state && JSON.stringify(state);
         },
         remove: () => removeLegacySessionSecret(path),
@@ -147,26 +162,36 @@ function sessionVault(path: string) {
 }
 
 /**
- * The signing state: an older file first (moved into the vault when it can
- * be), then the vault, then a stand-in kept while the vault couldn't take
- * it. Invalid state fails closed, never replaced. `owned`: the caller holds
- * the session lock, so it may drop or take in the stand-in.
+ * The signing state: an older file first, then the vault, then a stand-in
+ * kept while the vault couldn't take it. Invalid state fails closed, never
+ * replaced. `owned`: the caller is the listener's start, which holds the
+ * data-folder and session locks, so it alone moves an older file into the
+ * vault and drops or takes in the stand-in. Any other reader (the CLI) only
+ * reads: it takes a stand-in first, since only a start removes it, so while
+ * it is there the running World still signs with it, even after the
+ * vault's key came back; and it never moves an older file, which a running
+ * World of an older release still signs with.
  */
 function readSessionSecret(
   path: string,
   owned = false,
 ): SessionSecretState | undefined {
-  const legacy = readLegacySessionSecret(path);
+  const legacy = readLegacySessionSecret(path, owned);
   const vault = sessionVault(path);
   if (legacy) {
     // A locked vault leaves the file in place; it is moved on a later start.
-    vault.migrate();
+    if (owned) vault.migrate();
     return legacy;
+  }
+  if (!owned) {
+    const standIn = readStateFile(standInPath(path));
+    if (standIn) return standIn;
   }
   const stored = vault.get("session.secret");
   if (stored === undefined) {
-    const standIn = readStateFile(standInPath(path));
-    if (!standIn || !owned) return standIn;
+    if (!owned) return undefined;
+    const standIn = readStateFile(standInPath(path), true);
+    if (!standIn) return standIn;
     // A vault that opens (or keeps sign-in keys apart while locked) takes it.
     if (vault.state() !== "unreadable") {
       try {
@@ -286,6 +311,9 @@ export function sessionSecretPath(root = dataRoot()): string {
 /**
  * Discard the signing secret so the next startup signs with fresh material and
  * every existing browser session becomes invalid. Returns false when absent.
+ * Throws VaultUnavailableError, changing nothing, while World can't open its
+ * vault or a version 3 keychain vault is locked: the vault's key would come
+ * back with its key or unlock, and with it every browser signed in before.
  */
 export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   path = resolve(path);
@@ -300,8 +328,15 @@ export function revokeSessionSecret(path = sessionSecretPath()): boolean {
   try {
     if (!readSessionSecret(path)) return false;
     const vault = sessionVault(path);
-    // A stand-in alone needs no vault write (the vault may not open).
-    if (vault.get("session.secret") !== undefined)
+    // A vault that can't be read or written now may hold a key it would give
+    // back later: removing it refuses (VaultUnavailableError) before the
+    // stand-in or an older file goes, so nothing is half revoked.
+    const state = vault.state();
+    if (
+      vault.get("session.secret") !== undefined ||
+      state === "unreadable" ||
+      state === "locked"
+    )
       vault.set("session.secret", undefined);
     removeLegacySessionSecret(path);
     removeStandIn(path);

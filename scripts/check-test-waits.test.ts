@@ -39,7 +39,7 @@ test("only the shared helper launches a real Chrome process", () => {
     browserLaunchProblems(
       new Map([["scripts/testing/browser-session.ts", source]]),
     ),
-  ).toEqual([]);
+  ).toHaveLength(1);
   expect(
     browserLaunchProblems(
       new Map([
@@ -50,6 +50,27 @@ test("only the shared helper launches a real Chrome process", () => {
       ]),
     ),
   ).toEqual([]);
+});
+
+test("the Chrome boundary requires shared keyring-safe flags for every process", () => {
+  for (const spawn of ["spawn", "spawnSync"])
+    expect(
+      browserLaunchProblems(
+        new Map([
+          [
+            "scripts/testing/browser-session.ts",
+            `Bun.${spawn}([chrome, ...HEADLESS_CHROME_FLAGS, 'about:blank']);`,
+          ],
+        ]),
+      ),
+    ).toEqual([]);
+  expect(
+    browserLaunchProblems(
+      new Map([
+        ["scripts/probe.ts", "Bun.spawn([chrome, ...HEADLESS_CHROME_FLAGS]);"],
+      ]),
+    ),
+  ).toHaveLength(1);
 });
 
 test("Chrome launch guard follows flag arrays through variables and spreads", () => {

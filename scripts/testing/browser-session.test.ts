@@ -1,10 +1,47 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  HEADLESS_CHROME_FLAGS,
+  runProbeChrome,
+  smokeTestChrome,
+  warmChrome,
   endpointForTarget,
   launchTestBrowser,
   managedRenderingFlags,
   toolBrowserSession,
 } from "./browser-session";
+
+test("all owned Chrome launches share the basic password store without keyring options", async () => {
+  expect(HEADLESS_CHROME_FLAGS).toEqual([
+    "--headless=new",
+    "--password-store=basic",
+  ]);
+  const directory = mkdtempSync(join(tmpdir(), "chrome-credentials-"));
+  const chrome = join(directory, "chrome");
+  writeFileSync(
+    chrome,
+    '#!/bin/sh\nprintf "%s\\n" "$@" > "$0.args"\nprintf "<html>RENDERER=synthetic</html>"\n',
+    { mode: 0o755 },
+  );
+  try {
+    for (const launch of [
+      () => smokeTestChrome(chrome),
+      () => warmChrome(chrome, { log() {} }),
+      () => runProbeChrome(chrome, join(directory, "profile")),
+    ]) {
+      await launch();
+      const args = readFileSync(`${chrome}.args`, "utf8").split("\n");
+      expect(args).toContain("--password-store=basic");
+      expect(
+        args.filter((arg) => /password-store|keychain|keyring/.test(arg)),
+      ).toEqual(["--password-store=basic"]);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test("a target endpoint is qualified by the owning browser and target", () => {
   expect(

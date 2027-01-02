@@ -121,7 +121,10 @@ why), and
 names the secrets moved in from older files (`source-secrets*.json`,
 `auth-token`, `session-secret.json`, the private key in `web-push.json`) on
 first start, and any older file it couldn't read (damaged or a link; left in
-place, named in the log too). With the key in the keychain, the sign-in
+place, named in the log too). Only the World service that owns the data folder
+moves them, once it holds the folder's lock; this release's CLI only reads them
+(`session-secret.ts`, `auth-token.ts`, `vault.ts`), so it works beside an older
+World still running on the folder. With the key in the keychain, the sign-in
 recovery key and session key are sealed with an owner-only `vault.key`
 instead, so a locked keychain holds back only the Jira token and the Web Push
 key: sign-in, signed-in devices, the agent CLI and `herdr-world auth rotate`
@@ -134,14 +137,17 @@ fails as busy). `herdr-world rollback` stops before a release older than the
 vault until `--yes`, saying who signs out and what stays off. A token is entered in its
 integration's settings and is write-only from the browser; links, symlinks or
 unreadable files are refused. A vault World can't open is never replaced: it
-stays as it is, saves are refused (a Jira token's save says why), and
+stays as it is, saves are refused (a Jira token's save says why in Jira's
+row, as every change's result shows in the row it started in), and
 meanwhile World signs with a stand-in session key kept in owner-only
 `session-standin.json`, so `herdr-world open`, `pair` and agents' commands
-keep working while earlier devices wait paused; putting its key back and
+keep working while earlier devices wait paused (the CLI keeps the stand-in
+until World restarts, also once the key is back, and `herdr-world auth
+revoke-sessions` refuses until the vault opens); putting its key back and
 restarting brings every secret and those devices back; only `herdr-world vault reset` sets it aside as
 `vault.unreadable-<n>.json` for a new one (`herdr-world vault show` and
 `doctor` report it too). Try the migration with
-`bun scripts/vault-legacy.fixture.ts <new data folder>`, and an unreadable vault
+`bun scripts/vault-legacy.fixture.ts <new data folder>` (all four older files), and an unreadable vault
 with `--unreadable <new data folder>` (its key waits in `vault.key.right`), then
 a preview on that folder. The registry is read-only
 at `GET /api/world/integrations`; editors join it as they land.

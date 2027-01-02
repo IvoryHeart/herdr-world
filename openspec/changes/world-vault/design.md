@@ -75,8 +75,13 @@ real ones. The stand-in session secret is kept owner-only in
 agents' commands) signs with the running World's key and later broken starts
 reuse it; devices signed in earlier stay paused in `sign-in.json` (with any
 earlier sessions still able to join) and return with the vault's key. The
-vault's key wins once it reads again and the file goes; a vault that opens
-without one takes the stand-in in. Web Push stays off while locked unless an
+vault's key wins at the next start once it reads again and the file goes; a
+vault that opens without one takes the stand-in in. Until that start the CLI
+reads the stand-in first, since the running World still signs with it.
+`herdr-world auth revoke-sessions` refuses, changing nothing, while the vault
+can't be opened or a version 3 keychain vault is locked: the vault's session key
+(and the paused devices tied to it) would come back with the key, so dropping
+only the stand-in would promise a sign-out that doesn't hold. Web Push stays off while locked unless an
 older `web-push.json` still holds its key, and returns when World restarts
 after the keychain is unlocked; a device change rewrites that file
 with the key until the vault takes it.
@@ -101,6 +106,16 @@ start, except the unattended secrets, which move at once. A legacy file World
 can't read (damaged, a link) is left in place and listed by secret name in
 status `notMoved` (fixed labels; a parse error could quote the file); status
 `moved` lists what this process moved. The service logs both once at start.
+
+Only the service that owns the data folder migrates, after it takes the
+folder's lock: the session key at its listener start, the Jira token and
+recovery key when its sources start (`moveIntoVault`), the Web Push key when
+Web Push starts. The service's configuration reads the recovery key before
+the lock without moving it. The CLI may be reading the folder of a World of an
+older release, which keeps signing with `session-secret.json` and answers its
+own CLI from the older files, so the CLI only reads them (no move, removal,
+mode repair or new vault); `auth rotate` writes an older `auth-token` in place
+and `auth revoke-sessions` removes an older session key, as those releases did.
 
 ## Rollback
 

@@ -55,6 +55,10 @@ export const WORLD_OPEN_KINDS = {
     summary: "the page of World's Settings for a place of the town",
     ids: SETTINGS_PLACES.join(", "),
   },
+  file: {
+    summary: "a file, with --code: the Code view, at that line",
+    ids: "PATH[:LINE], absolute or from this folder",
+  },
 } as const;
 export type WorldOpenKind = keyof typeof WORLD_OPEN_KINDS;
 export const WORLD_OPEN_KIND_NAMES = Object.keys(
@@ -90,7 +94,19 @@ export type WorldOpenTarget =
       label: string;
     }
   | { kind: "view"; view: WorldOpenView; label: string }
-  | { kind: "settings"; place: SettingsPlace; label: string };
+  | { kind: "settings"; place: SettingsPlace; label: string }
+  | {
+      /** A file the Code view opens in its project's workbench. */
+      kind: "file";
+      connection_id: string;
+      generation: number;
+      /** The room whose folder holds it, when one does. */
+      workspace_id?: string;
+      /** Absolute, on that connection's host. */
+      path: string;
+      line?: number;
+      label: string;
+    };
 
 /** The notification target that carries an open target in a link. */
 export type WorldOpenNotification = {
@@ -103,6 +119,16 @@ const text = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= LIMIT;
 const generation = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+/** The longest path a file target carries (the IDE service's own limit). */
+export const WORLD_OPEN_PATH_LIMIT = 4096;
+/** An absolute path without control characters. */
+export const isWorldOpenPath = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.startsWith("/") &&
+  value.length <= WORLD_OPEN_PATH_LIMIT &&
+  !/[\u0000-\u001f\u007f]/.test(value);
+const lineNumber = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 const oneOf = <T extends string>(list: readonly T[], value: unknown) =>
   typeof value === "string" && (list as readonly string[]).includes(value);
 
@@ -139,6 +165,14 @@ export function isWorldOpenTarget(value: unknown): value is WorldOpenTarget {
       return oneOf(WORLD_OPEN_VIEWS, t.view);
     case "settings":
       return oneOf(SETTINGS_PLACES, t.place);
+    case "file":
+      return (
+        text(t.connection_id) &&
+        generation(t.generation) &&
+        (t.workspace_id === undefined || text(t.workspace_id)) &&
+        isWorldOpenPath(t.path) &&
+        (t.line === undefined || lineNumber(t.line))
+      );
     default:
       return false;
   }

@@ -152,6 +152,11 @@ export type WorldConnectionSnapshot = {
   snapshot: WorldSnapshot | null;
   /** What World may do on this host, as published (shared/worldFacts.ts). */
   authority?: WorldHostAuthority;
+  /**
+   * World is still recording the agents its read saw here: their IDs and
+   * conversations follow in the next revision (#1928).
+   */
+  agents_reading?: true;
 };
 
 /**

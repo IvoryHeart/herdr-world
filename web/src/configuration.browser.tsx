@@ -289,12 +289,19 @@ provideVaultStatus({
   subscribe: () => () => {},
 });
 let registryReads = 0;
+// The next Jira save is refused, as while World can't open its vault.
+let refuseJira = false;
+const JIRA_REFUSAL = "World can't open its vault: test refusal.";
 const worldFetch = (url: string, init?: RequestInit) => {
   if (url === "/api/world/integrations") {
     registryReads++;
     return Response.json(integrationsSnapshot());
   }
-  if (url === "/api/world/sources" || url.startsWith("/api/world/sources?"))
+  if (
+    url === "/api/world/sources" ||
+    url.startsWith("/api/world/sources?") ||
+    url === "/api/world/sources/refresh"
+  )
     return Response.json({
       observedAt: 1,
       refreshing: false,
@@ -304,6 +311,10 @@ const worldFetch = (url: string, init?: RequestInit) => {
       actions: [],
     });
   const source = /^\/api\/world\/sources\/(github|jira)$/u.exec(url)?.[1];
+  if (source === "jira" && init?.method === "PUT" && refuseJira) {
+    refuseJira = false;
+    return Response.json({ error: JIRA_REFUSAL }, { status: 503 });
+  }
   if (source && init?.method === "PUT") {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     sourceRequests.push({ id: source, body });
@@ -312,6 +323,8 @@ const worldFetch = (url: string, init?: RequestInit) => {
       entry.enabled = body.enabled;
       entry.state = body.enabled ? "connected" : "disabled";
     }
+    if ("token" in body && "tokenSet" in entry.config)
+      entry.config.tokenSet = typeof body.token === "string";
     return Response.json({
       observedAt: 2,
       refreshing: false,
@@ -611,6 +624,20 @@ const rowStates = () =>
       ),
     ),
   );
+// A button a phone user can tap: shown, and a tap at its centre lands on it
+// once it is scrolled into view.
+const reachable = (element: HTMLElement) => {
+  element.scrollIntoView({ block: "nearest" });
+  const rect = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    rect.x + rect.width / 2,
+    rect.y + rect.height / 2,
+  );
+  check(
+    rect.width > 0 && rect.height > 0 && !!hit && element.contains(hit),
+    `${element.textContent} cannot be tapped at ${innerWidth} px`,
+  );
+};
 const searchIntegrations = (value: string) => {
   const input = document.querySelector<HTMLInputElement>(
     'input[aria-label="Search integrations"]',
@@ -829,6 +856,68 @@ async function integrationsScreen(dialog: Element) {
     sourceRequests.length === 2,
     "Connect Jira acted before its settings were filled in",
   );
+  // A refused save says why beside its button, not below the whole list.
+  refuseJira = true;
+  const pressIn = (scope: string, text: string) => {
+    const found = Array.from(
+      dialog.querySelectorAll<HTMLButtonElement>(`${scope} button`),
+    ).find((element) => element.textContent?.trim() === text);
+    if (!found) throw new Error(`Missing button: ${text}`);
+    flushSync(() => found.click());
+  };
+  pressIn('form[aria-label="Jira settings"]', "Save Jira");
+  await waitFor(
+    () =>
+      dialog
+        .querySelector('[data-integration="source:jira"] [role="alert"]')
+        ?.textContent?.includes(JIRA_REFUSAL) === true,
+  );
+  check(
+    !dialog.querySelector('.integrations-settings > [role="alert"]'),
+    "A refused Jira save also showed its reason below the list",
+  );
+  // The next change replaces it.
+  pressIn(".integrations-settings", "Refresh Sources");
+  await waitFor(
+    () =>
+      !dialog.querySelector('[role="alert"]') &&
+      dialog
+        .querySelector('.integrations-settings > [role="status"]')
+        ?.textContent?.includes("Sources refreshed.") === true,
+  );
+  // Jira's own actions stay at every width, phones too (#1932): Save and
+  // Remove token are shown, a tap at their centre reaches them, and they act.
+  for (const label of ["Remove token", "Save Jira"]) reachable(button(label));
+  const jiraToken = dialog.querySelector<HTMLInputElement>(
+    'form[aria-label="Jira settings"] input[type="password"]',
+  )!;
+  Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!.set!.call(jiraToken, "synthetic-token");
+  flushSync(() =>
+    jiraToken.dispatchEvent(new Event("input", { bubbles: true })),
+  );
+  click("Save Jira");
+  await waitFor(() => sourceRequests.length === 3);
+  check(
+    sourceRequests[2].id === "jira" &&
+      sourceRequests[2].body.token === "synthetic-token",
+    "Save Jira did not save the typed token",
+  );
+  await waitFor(() => !button("Remove token").disabled);
+  reachable(button("Remove token"));
+  click("Remove token");
+  await waitFor(() => sourceRequests.length === 4);
+  check(
+    sourceRequests[3].id === "jira" && sourceRequests[3].body.token === null,
+    "Remove token did not remove the Jira token",
+  );
+  await waitFor(() => !button("Disconnect Jira").disabled);
+  click("Disconnect Jira");
+  await waitFor(
+    () => integrationRow("source:jira")?.dataset.state === "needs_connect",
+  );
   click("Jira settings");
   check(
     !dialog.querySelector('form[aria-label="Jira settings"]'),
@@ -838,6 +927,7 @@ async function integrationsScreen(dialog: Element) {
   await waitFor(
     () => !!dialog.querySelector('form[aria-label="Usage metrics settings"]'),
   );
+  reachable(button("Save URL"));
   click("Usage metrics settings");
 
   // The service refreshes sources on its own: a refresh that finishes while

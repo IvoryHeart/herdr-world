@@ -1,5 +1,9 @@
-import { processFileEvidence, processId } from "./process-file-evidence";
-import { shTestHost } from "../host-access/testing/hosts";
+import {
+  localProcessFiles,
+  processFileEvidence,
+  processId,
+} from "./process-file-evidence";
+import { ownComputerTestHost, shTestHost } from "../host-access/testing/hosts";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -257,27 +261,97 @@ afterEach(async () => {
 });
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
-test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
-  "native process descriptors discover only the live writer, never the newer sibling",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "world-process-chat-"));
-    cleanups.push(() => rm(root, { recursive: true, force: true }));
-    const path = join(root, rollout().split("/").at(-1)!);
-    await writeFile(path, "synthetic\n");
-    await writeFile(
-      join(root, rollout(OTHER).split("/").at(-1)!),
-      "newer but unrelated\n",
-    );
-    const claudeRoot = join(root, "projects", "-work-demo");
-    await mkdir(claudeRoot, { recursive: true });
-    const claude = join(claudeRoot, `${ID}.jsonl`);
-    await writeFile(claude, "synthetic\n");
-    for (const [agent, transcript] of [
-      ["codex", path],
-      ["claude", claude],
-    ] as const) {
+const readers = [
+  {
+    name: "another host's commands",
+    evidence: (env: Record<string, string>) =>
+      processFileEvidence(shTestHost(env).shell),
+    programs: undefined as string[][] | undefined,
+  },
+  {
+    name: "World's own file calls",
+    evidence(env: Record<string, string>) {
+      const own = ownComputerTestHost(env);
+      this.programs = own.programs;
+      return processFileEvidence(own.shell, localProcessFiles);
+    },
+    programs: undefined as string[][] | undefined,
+  },
+];
+/** On Linux, World's own reads start no program at all. */
+function startedNoProgram(host: (typeof readers)[number]) {
+  if (host.programs && process.platform === "linux")
+    expect(host.programs).toEqual([]);
+}
+
+for (const host of readers) {
+  test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
+    `native process descriptors discover only the live writer, never the newer sibling (${host.name})`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "world-process-chat-"));
+      cleanups.push(() => rm(root, { recursive: true, force: true }));
+      const path = join(root, rollout().split("/").at(-1)!);
+      await writeFile(path, "synthetic\n");
+      await writeFile(
+        join(root, rollout(OTHER).split("/").at(-1)!),
+        "newer but unrelated\n",
+      );
+      const claudeRoot = join(root, "projects", "-work-demo");
+      await mkdir(claudeRoot, { recursive: true });
+      const claude = join(claudeRoot, `${ID}.jsonl`);
+      await writeFile(claude, "synthetic\n");
+      for (const [agent, transcript] of [
+        ["codex", path],
+        ["claude", claude],
+      ] as const) {
+        const child = Bun.spawn(
+          ["sh", "-c", `exec 3>>${quote(transcript)}; printf ready; read line`],
+          { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+        );
+        cleanups.push(async () => {
+          child.kill();
+          await child.exited;
+        });
+        const reader = child.stdout.getReader();
+        await reader.read();
+        reader.releaseLock();
+        const output = await host
+          .evidence({ HOME: root, CLAUDE_CONFIG_DIR: root })
+          .transcript(child.pid);
+        expect(processTranscriptSession(agent, output)).toEqual({
+          kind: "path",
+          value: transcript,
+        });
+        child.kill();
+        await child.exited;
+        expect(
+          await host.evidence({ HOME: root }).transcript(child.pid),
+        ).toEqual(Buffer.alloc(0));
+      }
+      startedNoProgram(host);
+    },
+  );
+
+  test.skipIf(process.platform !== "linux")(
+    `a native Codex process with sub-agents names its main thread by lock and header (${host.name})`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "world-process-codex-"));
+      cleanups.push(() => rm(root, { recursive: true, force: true }));
+      const home = join(root, "codex-home");
+      await mkdir(join(home, "thread-writer-locks"), { recursive: true });
+      const main = join(root, rollout(ID).split("/").at(-1)!);
+      const sub = join(root, rollout(OTHER).split("/").at(-1)!);
+      await writeFile(main, `${meta("user")}\n{"type":"event"}\n`);
+      await writeFile(sub, `${meta("subagent")}${" ".repeat(8000)}\n`);
+      const locks = [ID, OTHER].map((id) =>
+        join(home, "thread-writer-locks", `${id}.lock`),
+      );
       const child = Bun.spawn(
-        ["sh", "-c", `exec 3>>${quote(transcript)}; printf ready; read line`],
+        [
+          "sh",
+          "-c",
+          `exec 3<>${quote(locks[0]!)} 4>>${quote(main)} 5<>${quote(locks[1]!)} 6>>${quote(sub)}; printf ready; read line`,
+        ],
         { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
       );
       cleanups.push(async () => {
@@ -287,103 +361,59 @@ test.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
       const reader = child.stdout.getReader();
       await reader.read();
       reader.releaseLock();
-      const output = await processFileEvidence(
-        shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
-      ).transcript(child.pid);
-      expect(processTranscriptSession(agent, output)).toEqual({
+      const output = await host
+        .evidence({ HOME: root, CLAUDE_CONFIG_DIR: root })
+        .transcript(child.pid);
+      expect(processTranscriptSession("codex", output)).toEqual({
         kind: "path",
-        value: transcript,
+        value: main,
+        home,
       });
-      child.kill();
-      await child.exited;
-      expect(
-        await processFileEvidence(shTestHost({ HOME: root }).shell).transcript(
-          child.pid,
-        ),
-      ).toEqual(Buffer.alloc(0));
-    }
-  },
-);
+      startedNoProgram(host);
+    },
+  );
 
-test.skipIf(process.platform !== "linux")(
-  "a native Codex process with sub-agents names its main thread by lock and header",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "world-process-codex-"));
-    cleanups.push(() => rm(root, { recursive: true, force: true }));
-    const home = join(root, "codex-home");
-    await mkdir(join(home, "thread-writer-locks"), { recursive: true });
-    const main = join(root, rollout(ID).split("/").at(-1)!);
-    const sub = join(root, rollout(OTHER).split("/").at(-1)!);
-    await writeFile(main, `${meta("user")}\n{"type":"event"}\n`);
-    await writeFile(sub, `${meta("subagent")}${" ".repeat(8000)}\n`);
-    const locks = [ID, OTHER].map((id) =>
-      join(home, "thread-writer-locks", `${id}.lock`),
-    );
-    const child = Bun.spawn(
-      [
-        "sh",
-        "-c",
-        `exec 3<>${quote(locks[0]!)} 4>>${quote(main)} 5<>${quote(locks[1]!)} 6>>${quote(sub)}; printf ready; read line`,
-      ],
-      { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-    );
-    cleanups.push(async () => {
-      child.kill();
-      await child.exited;
-    });
-    const reader = child.stdout.getReader();
-    await reader.read();
-    reader.releaseLock();
-    const output = await processFileEvidence(
-      shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
-    ).transcript(child.pid);
-    expect(processTranscriptSession("codex", output)).toEqual({
-      kind: "path",
-      value: main,
-      home,
-    });
-  },
-);
-
-test.skipIf(process.platform !== "linux")(
-  "a native Codex process holding two threads is unknown, whichever was written last",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "world-process-codex-new-"));
-    cleanups.push(() => rm(root, { recursive: true, force: true }));
-    const home = join(root, "codex-home");
-    await mkdir(join(home, "thread-writer-locks"), { recursive: true });
-    const [first, second] = [ID, THIRD].map((id) => ({
-      lock: join(home, "thread-writer-locks", `${id}.lock`),
-      rollout: join(root, rollout(id).split("/").at(-1)!),
-    }));
-    for (const thread of [first!, second!]) {
-      await writeFile(thread.lock, "");
-      await writeFile(thread.rollout, `${meta("user")}\n`);
-    }
-    const child = Bun.spawn(
-      [
-        "sh",
-        "-c",
-        `exec 3<>${quote(first!.lock)} 4>>${quote(first!.rollout)} 5<>${quote(second!.lock)} 6>>${quote(second!.rollout)}; printf ready; read line`,
-      ],
-      { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-    );
-    cleanups.push(async () => {
-      child.kill();
-      await child.exited;
-    });
-    const reader = child.stdout.getReader();
-    await reader.read();
-    reader.releaseLock();
-    const output = await processFileEvidence(
-      shTestHost({ HOME: root, CLAUDE_CONFIG_DIR: root }).shell,
-    ).transcript(child.pid);
-    expect(processTranscriptSession("codex", output)).toEqual({
-      kind: "unknown",
-      reason: CODEX_SEVERAL_THREADS,
-    });
-  },
-);
+  test.skipIf(process.platform !== "linux")(
+    `a native Codex process holding two threads is unknown, whichever was written last (${host.name})`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "world-process-codex-new-"));
+      cleanups.push(() => rm(root, { recursive: true, force: true }));
+      const home = join(root, "codex-home");
+      await mkdir(join(home, "thread-writer-locks"), { recursive: true });
+      const [first, second] = [ID, THIRD].map((id) => ({
+        lock: join(home, "thread-writer-locks", `${id}.lock`),
+        rollout: join(root, rollout(id).split("/").at(-1)!),
+      }));
+      for (const thread of [first!, second!]) {
+        await writeFile(thread.lock, "");
+        await writeFile(thread.rollout, `${meta("user")}\n`);
+      }
+      const child = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          `exec 3<>${quote(first!.lock)} 4>>${quote(first!.rollout)} 5<>${quote(second!.lock)} 6>>${quote(second!.rollout)}; printf ready; read line`,
+        ],
+        { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+      );
+      cleanups.push(async () => {
+        child.kill();
+        await child.exited;
+      });
+      const reader = child.stdout.getReader();
+      await reader.read();
+      reader.releaseLock();
+      const output = await host
+        .evidence({ HOME: root, CLAUDE_CONFIG_DIR: root })
+        .transcript(child.pid);
+      expect(processTranscriptSession("codex", output)).toEqual({
+        kind: "unknown",
+        reason: CODEX_SEVERAL_THREADS,
+      });
+      startedNoProgram(host);
+    },
+  );
+}
 
 test("SSH discovery runs against the captured agent host and fails closed", async () => {
   let failed = false;

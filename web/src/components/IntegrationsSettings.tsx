@@ -147,6 +147,7 @@ function IntegrationRow({
   expanded,
   onToggleSettings,
   children,
+  outcome,
 }: {
   entry: IntegrationEntry;
   action: Action | null;
@@ -155,6 +156,8 @@ function IntegrationRow({
   expanded: boolean;
   onToggleSettings?: () => void;
   children?: ReactNode;
+  /** The result of the last change started in this row, shown beside it. */
+  outcome?: ReactNode;
 }) {
   const provides = entry.provides
     .map((provision) => INTEGRATION_PROVISION_LABELS[provision])
@@ -212,6 +215,9 @@ function IntegrationRow({
       </span>
       {expanded && children ? (
         <div className="integration-row-settings">{children}</div>
+      ) : null}
+      {outcome ? (
+        <div className="integration-row-settings">{outcome}</div>
       ) : null}
     </li>
   );
@@ -325,6 +331,9 @@ export function IntegrationsSettings({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // The row a change was started in, which shows its result beside the
+  // button (null: the result shows below the list).
+  const [place, setPlace] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(
     () => new Set(focus ? [focus] : []),
   );
@@ -356,9 +365,15 @@ export function IntegrationsSettings({
     });
   }, []);
 
-  const run: RunIntegrationTask = useCallback(
-    async (key, task, done) => {
+  const run = useCallback(
+    async (
+      key: string,
+      task: () => Promise<unknown>,
+      done: string,
+      row: string | null = null,
+    ) => {
       setBusy(key);
+      setPlace(row);
       setError(null);
       setMessage(null);
       try {
@@ -380,6 +395,10 @@ export function IntegrationsSettings({
     },
     [refresh],
   );
+  const runIn =
+    (row: string): RunIntegrationTask =>
+    (key, task, done) =>
+      run(key, task, done, row);
 
   const act = (entry: IntegrationEntry, action: Action) => {
     if (action.opens) {
@@ -405,6 +424,7 @@ export function IntegrationsSettings({
         await task();
       },
       action.done ?? "Saved.",
+      entry.id,
     );
   };
 
@@ -439,6 +459,7 @@ export function IntegrationsSettings({
 
   const sourceFields = (entry: IntegrationEntry) => {
     const pending = busy !== null;
+    const run = runIn(entry.id);
     if (entry.control === "metrics")
       return (
         <UsageMetricsFields
@@ -535,6 +556,29 @@ export function IntegrationsSettings({
     setQuery(value);
   };
 
+  const outcomeView =
+    error || message ? (
+      <>
+        {error ? (
+          <p className="modal-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {message ? (
+          <p className="modal-message" role="status">
+            {message}
+          </p>
+        ) : null}
+      </>
+    ) : null;
+  // A result whose row isn't listed now (another tab or search) shows below.
+  const placed = matching.some(
+    (entry) =>
+      entry.id === place &&
+      !PANELS[entry.kind]?.custom &&
+      (active === "all" || active === entry.kind),
+  );
+
   const rowFor = (entry: IntegrationEntry) => {
     const settingsFor = entry.kind === "source" && entry.control !== "none";
     const action: Action | null =
@@ -552,6 +596,7 @@ export function IntegrationsSettings({
         onAction={(next) => act(entry, next)}
         expanded={settingsFor && open.has(entry.id)}
         onToggleSettings={settingsFor ? () => toggle(entry.id) : undefined}
+        outcome={place === entry.id ? outcomeView : null}
       >
         {settingsFor ? sourceFields(entry) : null}
       </IntegrationRow>
@@ -886,16 +931,7 @@ export function IntegrationsSettings({
         {after}
       </section>
 
-      {error ? (
-        <p className="modal-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="modal-message" role="status">
-          {message}
-        </p>
-      ) : null}
+      {placed ? null : outcomeView}
 
       {hostsOpen
         ? createPortal(

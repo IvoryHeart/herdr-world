@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, normalize } from "node:path";
-import { hostStopByHand } from "./host";
+import { hostStopByHand, isIdePageId } from "./host";
 import {
   type IdeInstanceOptions,
   IdeInstances,
@@ -10,6 +10,7 @@ import {
   IdeStaleError,
   type IdeStopResult,
 } from "./instances";
+import type { IdeRevealResult } from "./instance-types";
 import {
   detectIdeProvider,
   IDE_PROVIDER_IDS,
@@ -455,6 +456,77 @@ export class IdeService {
       if (result.state !== "detected") this.remoteDetected.delete(key);
     });
     return detection;
+  }
+
+  /**
+   * Open a file at a line in the workbench window one Code page shows,
+   * without reloading it (#1942). The page names the server it frames, the
+   * connection and generation World's published object gave it, and its
+   * page mark; a stale or other connection is refused, never replaced. The
+   * path travels to the host as data (stdin), never in a shell string.
+   */
+  reveal(request: {
+    instanceId?: unknown;
+    connectionId?: unknown;
+    generation?: unknown;
+    page?: unknown;
+    path?: unknown;
+    line?: unknown;
+  }): Promise<IdeRevealResult> {
+    const refuse = (
+      code: Extract<IdeRevealResult, { ok: false }>["refusal"]["code"],
+      message: string,
+    ): Promise<IdeRevealResult> =>
+      Promise.resolve({ ok: false, refusal: { code, message } });
+    if (typeof request.connectionId !== "string")
+      return refuse("unknown-connection", "Choose a project first.");
+    const connection = this.deps.connection(request.connectionId);
+    if (!connection)
+      return refuse("unknown-connection", "That connection is gone.");
+    if (request.generation !== connection.generation)
+      return refuse(
+        "stale",
+        "The connection reconnected since this page loaded. Choose the project again.",
+      );
+    const path = typeof request.path === "string" ? request.path : "";
+    if (
+      !path.startsWith("/") ||
+      path.length > 4096 ||
+      /[\u0000-\u001f\u007f]/.test(path)
+    )
+      return refuse(
+        "path",
+        "World opens a file in Code by its full path on the project's computer.",
+      );
+    const line = request.line;
+    if (
+      line !== undefined &&
+      !(typeof line === "number" && Number.isSafeInteger(line) && line > 0)
+    )
+      return refuse("path", "A line is a whole number from 1.");
+    const instance =
+      typeof request.instanceId === "string"
+        ? this.instances.get(request.instanceId)
+        : null;
+    if (
+      !instance ||
+      instance.connectionId !== connection.id ||
+      !isIdePageId(request.page)
+    )
+      return refuse(
+        "not-open",
+        "That workbench isn't open in World any more. Open the project in Code again.",
+      );
+    if (!this.admitted(instance))
+      return refuse(
+        "stale",
+        "The connection reconnected since this page loaded. Choose the project again.",
+      );
+    return this.instances.reveal(instance.id, connection.generation, {
+      page: request.page,
+      file: normalize(path),
+      ...(line !== undefined ? { line } : {}),
+    });
   }
 
   /**

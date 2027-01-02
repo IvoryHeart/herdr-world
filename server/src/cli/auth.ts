@@ -6,6 +6,7 @@ import {
   sessionSecretVaultPath,
 } from "../config/session-secret";
 import { getLanIPs } from "../config/server-config";
+import { VaultUnavailableError } from "../vault/vault";
 import {
   type CliCommand,
   type CliContext,
@@ -188,7 +189,20 @@ export const authCommand: CliCommand = {
     }
 
     if (action === "revoke-sessions") {
-      const removed = revokeSessionSecret(secretPath);
+      let removed: boolean;
+      try {
+        removed = revokeSessionSecret(secretPath);
+      } catch (error) {
+        if (!(error instanceof VaultUnavailableError)) throw error;
+        // Its old key would come back with the vault, and every browser with it.
+        context.error(
+          `herdr-world auth: no browser was signed out. ${error.message}`,
+        );
+        context.error(
+          "Sign every browser out once World can open its vault again (see `herdr-world vault show`).",
+        );
+        return EXIT_FAILURE;
+      }
       context.log(
         removed
           ? "Discarded the session signing secret; every browser must sign in again."

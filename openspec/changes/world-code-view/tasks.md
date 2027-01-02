@@ -22,7 +22,7 @@ Everything else stays open.
 
 ## 3. Compose real IDE and native terminal integrations
 
-- [ ] 3.1 (#1009: Code view and navigation, project picker, agent/terminal rail; Open in Code from rooms remains.) Add Code/common navigation and qualified Open in Code from rooms, keeping World attention/agent/PR context around the native workbench; test history, host filter, explicit checkout and blocked embed.
+- [x] 3.1 (#1009: Code view and navigation, project picker, agent/terminal rail. #1942: Open in Code from a file preview, Changes, a room's menu, an agent's window and `herdr-world open file --code`, opening the file in the asking page's own loaded workbench; Code follows the navigator's room; windows sit beside the workbench; tab strip hidden and navigator and rail folded below 1600 px.) Add Code/common navigation and qualified Open in Code from rooms, keeping World attention/agent/PR context around the native workbench; test history, host filter, explicit checkout and blocked embed.
 - [ ] 3.2 (Dropped in #1009: nothing in Code opens an IDE on a desktop.) Add validated desktop provider handoffs for VS Code, Cursor, Gateway and Zed; test browser-device availability unknown, local/remote path encoding, exact connection and no credentials/command injection.
 - [ ] 3.3 Package/pair the narrow World extension and terminal profiles; test capability scope/expiry, SSH callback transport, TUI shared-resize acknowledgment and core screen/typing fidelity with no runtime changes.
 - [ ] 3.4 Test profile attach/control, focus isolation, hide/close/detach, replacement, disconnect and no key replay across VS Code and existing World viewers; refuse unsupported core adapters without substituting TUI.
