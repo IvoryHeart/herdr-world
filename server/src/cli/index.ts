@@ -24,6 +24,7 @@ import { createConnectionsCommand } from "./connections";
 import { createDoctorCommand } from "./doctor";
 import { integrationCommand } from "./integration";
 import { createPushCommand } from "./push";
+import { pairCommand } from "./sign-in";
 import { serviceRuntime } from "./service-context";
 import { runServiceLogs } from "./service-logs";
 import { createUpdateCommand, rollbackCommand } from "./update";
@@ -109,6 +110,7 @@ export function cliCommands(
     integrationCommand,
     stampCommand,
     createDoctorCommand(),
+    pairCommand,
     urlCommand,
     configCommand,
     authCommand,

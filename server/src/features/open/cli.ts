@@ -11,9 +11,17 @@ import { terminalAttach, type TerminalAttach } from "./attach";
 import { openKey } from "./register";
 import { openRequest, resolveOpen } from "./resolve";
 
-const OPEN_HELP = `Usage: herdr-world open <kind> <id> [--chat|--terminal|--files] [--all] [--print]
+const OPEN_HELP = `Usage: herdr-world open [--print]
+       herdr-world open <kind> <id> [--chat|--terminal|--files] [--all] [--print]
   [--connection ID] [--json]
        herdr-world open file PATH[:LINE] --code [--connection ID] [--all] [--print] [--json]
+
+With no kind: open World in this computer's browser, signed in. With no
+screen (over SSH), it prints World's address and a 6-digit code to type on
+another device. --print prints the link instead. Each works once, for 2
+minutes. For a phone or another computer, use herdr-world pair.
+
+With a kind and id, for agents:
 
 Show the owner one part of World: World resolves the id, then opens the
 element in the World browser page the owner used last (--all: every open
@@ -124,7 +132,7 @@ export const cli: readonly FeatureCli[] = [
     endpointBefore: "history",
     command: {
       name: "open",
-      summary: "agents: show the owner a part of World, or print its link",
+      summary: "open World in your browser, signed in; agents: show one part",
       flags: [
         "--json",
         "--connection",
@@ -136,12 +144,16 @@ export const cli: readonly FeatureCli[] = [
         "--code",
       ],
       help: () => OPEN_HELP,
-      run: async (args, context) =>
-        (await import("../../cli/world")).runWorldCommand(
-          "open",
-          args,
-          context,
-        ),
+      run: async (args, context) => {
+        const { opensWorld, runOpenWorld } = await import("../../cli/sign-in");
+        return opensWorld(args)
+          ? runOpenWorld(args, context)
+          : (await import("../../cli/world")).runWorldCommand(
+              "open",
+              args,
+              context,
+            );
+      },
     },
     agent: { parse: parseOpenArgs, human: openHuman },
     handlers: {

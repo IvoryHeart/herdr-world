@@ -339,8 +339,12 @@ export function createWebPushService(
 
   /** Revoke every push device enrolled by one browser auth session. */
   function revokeSession(sessionToken: string) {
-    if (!registry || !sessionToken) return;
-    const sessionBinding = pushSessionBinding(sessionToken);
+    if (sessionToken) revokeBinding(pushSessionBinding(sessionToken));
+  }
+
+  /** Revoke by the session's digest, when only that is kept (sign-in.ts). */
+  function revokeBinding(sessionBinding: string) {
+    if (!registry || !sessionBinding) return;
     // Entries without a session binding predate this protection. Drop those on
     // the first authenticated logout rather than allowing legacy delivery.
     const devices = registry.devices.filter(
@@ -492,6 +496,7 @@ export function createWebPushService(
       drain();
     },
     revokeSession,
+    revokeBinding,
     stop() {
       stopped = true;
       queue.length = 0;

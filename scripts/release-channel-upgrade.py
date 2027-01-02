@@ -30,7 +30,7 @@ def health(base, version):
         try:
             jar = http.cookiejar.CookieJar()
             client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-            login = urllib.request.Request(base + '/api/login', data=json.dumps({'password': PASSWORD}).encode(), headers={'Content-Type': 'application/json', 'Origin': base})
+            login = urllib.request.Request(base + '/api/login', data=json.dumps({'password': PASSWORD}).encode(), headers={'Content-Type': 'application/json', 'Origin': base, 'X-Herdr-World-Sign-In': '1'})
             with client.open(login, timeout=2) as response: assert response.status == 200
             with client.open(base + '/api/health', timeout=2) as response:
                 if json.load(response).get('version') == version: return

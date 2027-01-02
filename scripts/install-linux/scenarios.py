@@ -141,7 +141,8 @@ class World:
             assert self.base, 'World exited before listening: ' + ''.join(self.logs[-15:])
             request = urllib.request.Request(self.base + '/api/login',
                                             data=json.dumps({'password': PASSWORD}).encode(),
-                                            headers={'Content-Type': 'application/json', 'Origin': self.base})
+                                            headers={'Content-Type': 'application/json', 'Origin': self.base,
+                                                     'X-Herdr-World-Sign-In': '1'})
             with urllib.request.urlopen(request, timeout=20) as response:
                 cookie = response.headers['Set-Cookie'].split(';')[0]
             self.ws = websocket.create_connection(self.base.replace('http:', 'ws:') + '/ws',

@@ -71,7 +71,7 @@ class World:
             raise
 
     def request(self, path, body=None, cookie=None):
-        headers = {'Origin': self.base, 'Content-Type': 'application/json'}
+        headers = {'Origin': self.base, 'Content-Type': 'application/json', 'X-Herdr-World-Sign-In': '1'}
         if cookie:
             headers['Cookie'] = cookie
         request = urllib.request.Request(self.base + path, headers=headers,
