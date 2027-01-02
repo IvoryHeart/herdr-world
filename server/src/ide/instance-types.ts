@@ -99,6 +99,32 @@ export type IdeOpenRequest = {
 
 export type IdeStopResult = { ok: true } | { ok: false; reason: string };
 
+/** A file to show in the workbench window one Code page frames (#1942). */
+export type IdeRevealRequest = {
+  /** The page mark that page gave its workbench (host.ts IDE_PAGE_ENV). */
+  page: string;
+  /** An absolute path on the server's host. */
+  file: string;
+  line?: number;
+};
+
+/** Why World didn't open the file in that page's workbench. */
+export type IdeRevealRefusal = {
+  code:
+    | "stale"
+    | "unknown-connection"
+    | "not-open"
+    | "loading"
+    | "many"
+    | "unsupported"
+    | "path"
+    | "failed";
+  message: string;
+};
+
+export type IdeRevealResult =
+  { ok: true } | { ok: false; refusal: IdeRevealRefusal };
+
 /** What World publishes of one server: none of its private handles. */
 export function instanceView(instance: IdeInstanceView): IdeInstanceView {
   return {

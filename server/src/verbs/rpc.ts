@@ -660,6 +660,13 @@ export const rpcVerbs = [
     object({ provider: text }),
   ),
   rpc("world.ide.open", "reconcilable", "world", object({ folder: text })),
+  // Open in Code (#1942): a file in the workbench one Code page shows.
+  rpc(
+    "world.ide.reveal",
+    "reconcilable",
+    "world",
+    object({ instanceId: text, page: text, path: text }),
+  ),
   rpc("world.ide.stop", "reconcilable", "world", object({ instanceId: text })),
   rpc(
     "world.ide.forget",

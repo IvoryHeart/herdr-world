@@ -335,6 +335,34 @@ export function windowGeometry(
     height: rect.height * canvas.height,
   };
 }
+/**
+ * How far from the stage's right edge the windows snapped there reach: a
+ * view that sits beside its windows (Code) leaves that much free. Nothing
+ * while windows fill the stage (phone, focus mode, a maximized window).
+ */
+export function rightDockedWidth(
+  state: WindowManagerState,
+  size: Size,
+  compact: boolean,
+): number {
+  if (compact || state.focusMode) return 0;
+  let width = 0;
+  for (const id of visibleWindowIds(state, compact)) {
+    const entry = state.windows[id]!;
+    if (entry.maximized) return 0;
+    if (entry.placement.kind !== "snap") continue;
+    const target = entry.placement.target;
+    if (
+      target !== "right" &&
+      target !== "top-right" &&
+      target !== "bottom-right"
+    )
+      continue;
+    const rect = snapGeometry(target, size, entry.placement.dock);
+    width = Math.max(width, size.width - rect.left);
+  }
+  return width;
+}
 export function visibleWindowIds(
   state: WindowManagerState,
   compact: boolean,
