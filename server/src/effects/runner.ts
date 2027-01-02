@@ -148,10 +148,7 @@ export function createEffectRunner(deps: {
       });
     let marked = false;
     let resolution: EffectResolution | undefined;
-    let refusal = {
-      state: "wait" as "wait" | "refused",
-      reason: "Effect admission is unavailable",
-    };
+    let refusal: { state: "wait" | "refused"; reason: string } | undefined;
     const guard = () => {
       const current = deps.store.current(id);
       return (
@@ -347,10 +344,10 @@ export function createEffectRunner(deps: {
       return finish(
         claimed.ever_dispatched
           ? "uncertain"
-          : refusal.state === "wait"
-            ? "pending"
-            : "refused",
-        refusal.reason,
+          : refusal?.state === "refused"
+            ? "refused"
+            : "pending",
+        refusal?.reason ?? result.reason,
       );
     } catch (error) {
       if (error instanceof EffectExecutionStopped) throw error;

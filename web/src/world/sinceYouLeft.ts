@@ -40,7 +40,11 @@ export function arrivedAt(
   item: NeedsYouItem,
   stoppedAt: StoppedAt,
 ): number | null {
-  return item.kind === "asks" ? item.ask.at : stoppedAt(item.leaf);
+  return item.kind === "asks"
+    ? item.ask.at
+    : item.kind === "result"
+      ? item.result.at
+      : stoppedAt(item.leaf);
 }
 
 const within = (window: AwayWindow, at: number | null | undefined) =>

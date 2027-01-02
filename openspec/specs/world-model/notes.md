@@ -62,13 +62,21 @@
 
 **Code:**
 
+- `shared/worldResults.ts`, `shared/needsYou.ts`, `server/src/service/world-commands.ts`
+  publish result ownership and wake recovery from the existing ledger/outbox as
+  `results` and Needs you entries. Town, Desk and Board read the same Needs you
+  set; `server/src/world/world-cli-ls.ts` exposes the published results to the
+  CLI. `server/src/world/result-delivery.ts` owns result commands, batches and
+  receipts; `server/src/storage/catalog.ts` lists the existing stores.
+
+
 - `shared/hostHarnesses.ts`, `server/src/agent/host-harnesses.ts` and `server/src/world/harness-watch.ts` publish the folders with the harness. `server/src/cli/world.ts`, `web/src/world/ProfileEditor.tsx` and `web/src/world/town/TownUniversityCards.tsx` show skill and server labels from these rows. `server/src/world/world-cross-view.test.ts` checks publication.
 - `server/src/agent/session-census-files.ts`, `server/src/agent/session-resolver.ts`, `server/src/agent/session-file-access.ts`, `server/src/agent/runtime-session-files.ts`, `server/src/agent/codex-session-watch.ts`, `server/src/agent/agent-sessions.ts`, `server/src/herdr-core/agent-sessions.ts`, `server/src/agent/claude-process-session.ts`, `server/src/agent/process-file-evidence.ts`, `server/src/agent/process-transcript.ts`, `server/src/agent/antigravity-session.ts`, `server/src/agent/grok-session.ts`, `server/src/agent/muse-session.ts` and `server/src/connections/agent-tab-title.ts` consume the registry's session roots. `scripts/chat-conformance.ts` checks the same roots.
 
 - `server/src/world/snapshot.ts` (aggregate observation, per-host epoch fence, one
   publication revision for topology, hosts, settings, commands and grouping;
   `WorldPublication` in `snapshot-types.ts`)
-- `server/src/world/snapshot-records.ts` (bounded record selection and coverage counts)
+- `server/src/world/snapshot-records.ts` (bounded record selection, coverage counts and the published connection folder/status/authority projection)
 - `server/src/world/host-read.ts` (World's host read: each Herdr TUI host's four
   enriched lists, its navigation facts and the geometry of every admitted split
   and active tab up to the 2,048-tab bound, reused until an event; pane scroll is

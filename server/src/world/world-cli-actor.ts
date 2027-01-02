@@ -50,6 +50,7 @@ export type CorePreparedDelivery = {
     text: string,
     beforeSubmit: () => Promise<boolean>,
     authorized?: () => boolean,
+    onlyIfIdle?: boolean,
   ): Promise<unknown>;
 };
 

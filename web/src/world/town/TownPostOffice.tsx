@@ -105,6 +105,7 @@ function useWorldCounts(
   return townPostCounts(
     needsYouItems(world, asks, (leaf) => work.toReview(leaf, now), published),
     outbox,
+    published.resultCount ?? 0,
   );
 }
 

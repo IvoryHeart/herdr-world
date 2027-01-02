@@ -5,6 +5,7 @@ import {
 import { createAskRecipients, type AnswerLease } from "./ask-recipient";
 import type { CoreCallerSource } from "./world-cli-actor";
 import { createAnswerRecorder } from "./answer-record";
+import { createResultDelivery } from "./result-delivery";
 import { createAnswerDispatcher } from "./answer-dispatch";
 import {
   ANSWER_DELIVERY_VERB,
@@ -104,6 +105,7 @@ export function createWorldCliService(deps: {
   let dispatcher: ReturnType<typeof createAttentionDispatcher> | undefined;
   let answerDispatcher: ReturnType<typeof createAnswerDispatcher> | undefined;
   let deliveryRevision = 0;
+  let results: ReturnType<typeof createResultDelivery> | undefined;
   const recipients = createAskRecipients({
     connections: deps.connections,
     core: deps.core,
@@ -186,6 +188,7 @@ export function createWorldCliService(deps: {
     if (wake) {
       void dispatcher?.wake();
       void answerDispatcher?.wake();
+      void results?.wake();
     }
   };
   if (deps.attention) {
@@ -238,7 +241,31 @@ export function createWorldCliService(deps: {
       changed: publishDelivery,
       log: (message) => console.warn(message),
     });
+  if (deps.attention && deps.effects && deps.scheduler)
+    results = createResultDelivery({
+      ledger,
+      outbox: deps.attention,
+      effects: deps.effects,
+      recipients,
+      connections: deps.connections,
+      core: () => {
+        const value = deps.core?.();
+        return value && "hosts" in value ? value : null;
+      },
+      snapshot: async () => {
+        const snapshots = deps.snapshots();
+        if (!snapshots)
+          throw new CliError("unavailable", "World publication is unavailable");
+        return snapshots.snapshot({});
+      },
+      clock: deps.clock ?? { now, monotonic: () => performance.now() },
+      scheduler: deps.scheduler,
+      incarnation,
+      changed: () => publishLedger(ledger().get().revision, true, false),
+      log: (message) => console.warn(message),
+    });
   const cli = createWorldCli({
+    results,
     features: deps.features,
     identifyCore: async (terminal, locate) => {
       const core = deps.core?.();
@@ -632,11 +659,16 @@ export function createWorldCliService(deps: {
     start: () => {
       void dispatcher?.wake();
       void answerDispatcher?.wake();
+      void results?.wake();
     },
     /** Cancel held reads immediately, then drain already-started alerts. */
     async stop() {
       stopped.abort();
-      await Promise.all([dispatcher?.stop(), answerDispatcher?.stop()]);
+      await Promise.all([
+        dispatcher?.stop(),
+        answerDispatcher?.stop(),
+        results?.stop(),
+      ]);
     },
   };
 }

@@ -122,6 +122,16 @@ export type LedgerResult = {
   summary: string;
   status: ResultStatus;
   pr?: number;
+  /** World owns result receipt; captured runtime evidence grants no new authority. */
+  owed?: {
+    receiver: string;
+    decided: "named" | "started-by";
+    recipient: AnswerRecipient | null;
+    batch: string;
+    received_at: number | null;
+    /** Published from the outbox, never stored as result authority. */
+    wake?: { state: string; reason?: string };
+  };
 };
 
 export type LedgerDocument = {

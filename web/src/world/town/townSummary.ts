@@ -263,7 +263,7 @@ function worldNeedsYouCount(
   const seen = shown;
   return published.entries.filter(
     (entry) =>
-      entry.kind === "ask" ||
+      entry.kind !== "blocked" ||
       seen.has(needsYouPaneKey(entry.pane.connectionId, entry.pane.paneId)),
   ).length;
 }

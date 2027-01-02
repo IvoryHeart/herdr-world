@@ -1,4 +1,3 @@
-import { withFolderLabels } from "./harness-folders";
 import { groupHostSnapshots } from "./host-snapshots";
 import { HostInvalidations } from "./snapshot-invalidation";
 import type {
@@ -24,14 +23,14 @@ export type {
   WorldHostSnapshot,
 } from "./snapshot-types";
 import { parseSnapshotParameters } from "./snapshot-parameters";
-import { hostAuthority, withFacts } from "../../../shared/worldFacts";
+import { withFacts } from "../../../shared/worldFacts";
 import type { WorldFinished } from "../../../shared/worldFinished";
-import { withFinishedStatuses } from "../../../shared/worldFinished";
 import { WorldObservation, parseObservationBase } from "./observation-v1";
 import * as observation from "./snapshot-observers";
 import { nativeId, priorityKey } from "./snapshot-identity";
 import {
   fallbackConnection,
+  publishedConnections,
   boundedReservedRelevantRecords,
   publishedHostFacts,
   matchWatchedPanes,
@@ -366,15 +365,17 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     }
     const newest = this.newest(gathered, priorities);
     const attributed = this.publication?.attribute?.(newest);
-    const derived = this.publication?.derive?.(published, newest);
+    const derived = this.publication?.derive?.(
+      published,
+      newest,
+      attributed?.agents,
+    );
     const inventory = derived?.harnesses ?? published.harnesses;
     // A finished, unreviewed agent is `done` (shared/worldFinished.ts).
-    const connections = withFinishedStatuses(
-      withFolderLabels(
-        attributed?.connections ?? newest,
-        attributed?.agents,
-        Array.isArray(inventory) ? inventory : undefined,
-      ),
+    const connections = publishedConnections(
+      attributed?.connections ?? newest,
+      attributed?.agents,
+      Array.isArray(inventory) ? inventory : undefined,
       (derived?.finished ?? published.finished) as WorldFinished | undefined,
     );
     return {
@@ -384,10 +385,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
       revision,
       observed_at: this.now(),
       // What World may do on each host (shared/worldFacts.ts).
-      connections: connections.map((connection) => ({
-        ...connection,
-        authority: hostAuthority(connection),
-      })),
+      connections,
       ...(this.registry.hosts
         ? { hosts: groupHostSnapshots(this.registry.hosts(), connections) }
         : {}),

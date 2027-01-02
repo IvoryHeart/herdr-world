@@ -87,6 +87,55 @@ const world = {
   nodeById: new Map(leaves.map((entry) => [entry.id, entry])),
 };
 const byId = (id: string) => leaves.find((entry) => entry.id === id)!;
+
+test("a result recovery card shows the published report and reason without answer controls", () => {
+  const result = {
+    id: "r-fixture",
+    at: 1,
+    task: "fixture",
+    summary: "Finished safely",
+    status: "done",
+    receiver: "g-parent",
+    decided: "named" as const,
+    received_at: null,
+    wake: {
+      state: "uncertain",
+      reason: "Runtime stopped after possible dispatch",
+    },
+  };
+  const asksStore = {
+    get: () => [],
+    subscribe: () => () => {},
+    start() {},
+    stop() {},
+  } as unknown as WorldAsksStore;
+  const deskStore = new WorldDeskStore({
+    call: async () => null,
+    onControl: () => () => {},
+    onStatus: () => () => {},
+  });
+  const html = renderToStaticMarkup(
+    createElement(NeedsYouList, {
+      world,
+      needsYou: {
+        entries: [{ kind: "result", result, at: 1 }],
+        count: 1,
+        byConnection: {},
+      },
+      request: { sequence: 0 },
+      now: 60000,
+      onChat() {},
+      onOpenTerminal() {},
+      asksStore,
+      deskStore,
+    }),
+  );
+  expect(html).toContain("Finished safely");
+  expect(html).toContain("Runtime stopped after possible dispatch");
+  expect(html).toContain("g-parent");
+  expect(html).toContain("1 waiting on you");
+  expect(html).not.toContain("textarea");
+});
 // What World published (shared/needsYou.ts): questions oldest first, then
 // blocked agents on live hosts oldest first. The stale host's agent and the
 // blocked shell are not in it.

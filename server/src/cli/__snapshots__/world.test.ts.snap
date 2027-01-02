@@ -24,7 +24,13 @@ this recent attribution is not a complete audit and has no CLI undo.
   herdr-world ask ls lists your retained questions, newest first.
 - Report a finished or blocked task: herdr-world result --task TASK-42
   "What changed and what was verified" --status done --pr 12. Use blocked
-  or failed honestly. Results are durable reports; result ls lists them.
+  or failed honestly. Add --to AGENT (World agent ID or unique name) to owe it
+  to that agent. Otherwise World uses your started-by stamp, if present.
+  World wakes only that receiver with a fixed count; it never sends your summary
+  as instructions. result ls --owed reads your unread results and marks them
+  received after output. No verified safe input means Needs you with a reason.
+  Herdr-core uses native idle/draft admission; TUI wakes use Needs you because
+  its adapter cannot safely preserve typed drafts. result ls lists all reports.
 - Show the owner a file (a screenshot, report or export): herdr-world share
   shot.png --caption "Before vs after". It appears in your conversation in
   World's Chat, pictures inline. World keeps a temporary copy, so the owner
@@ -41,7 +47,8 @@ this recent attribution is not a complete audit and has no CLI undo.
   --clear command. It needs HERDR_PANE_ID or --pane ID and talks to Herdr.
 - After starting a child pane, run herdr-world stamp CHILD_PANE PARENT_PANE,
   or have the child run herdr-world spawned-by PARENT_PANE. This records
-  display-only parentage so World groups the team; it grants no authority.
+  parentage so World groups the team and knows who is owed your results;
+  it grants no permission to execute result text.
   Stamp and task-summary accept --session NAME for a separate Herdr session.
 
 ask and result use the running local World service. task-summary and stamp
@@ -166,8 +173,8 @@ Targets are on your own host; add --connection ID for another one.
          can therefore produce a harmless duplicate owner alert.
          ask get ID --json exposes delivery evidence, including uncertain
          interrupted alerts. Retrieve answers with ask get or --wait.
-         Automatic pane delivery without --wait is a planned follow-up;
-         uncertain pane sends must never auto-replay.
+         Saved answers are delivered automatically on supported verified bindings;
+         uncertain pane sends never auto-replay.
   ask ls [--json]
          lists your verified terminal's retained questions, newest first,
          including answered and withdrawn ones (owner dismissals say dismissed).
@@ -177,8 +184,14 @@ Targets are on your own host; add --connection ID for another one.
          Use ask ls to list questions; ask list creates nothing and gives a hint.
          Single command words (ls, list, get, answer, withdraw, acknowledge,
          help), ignoring case and surrounding spaces, cannot be whole questions.
-  result --task ID "SUMMARY" [--pr N] [--status done|blocked|failed]
-  result ls [--task ID]
+  result --task ID "SUMMARY" [--to AGENT] [--pr N] [--status done|blocked|failed]
+         --to names a World agent ID or unique name; otherwise uses started-by.
+         Only verified local callers can name receivers. No self-receivers.
+         World wakes the receiver with a fixed count, never summary text.
+         Unavailable or uncertain delivery appears in Needs you, without replay.
+  result ls [--task ID] [--owed]
+         --owed lists your unread results and marks just those received after
+         successful output. Other readers do not consume them.
   share FILE... [--caption TEXT]
          copies up to 10 named files into World's upload store (same size
          limit and expiry as answer attachments) and shows them in your Chat.
@@ -189,7 +202,7 @@ Targets are on your own host; add --connection ID for another one.
   task-summary "TEXT" [--pane ID] [--ttl-ms MS] [--session NAME]
          short, expiring current-task label for the exact Herdr agent session
   spawned-by PARENT_PANE   stamp your pane as spawned by PARENT_PANE
-         (display-only Herdr pane metadata, so no --herdr)
+         (Herdr started-by metadata, so no --herdr)
   stamp CHILD_PANE PARENT_PANE
          the same stamp, written by a harness that started CHILD_PANE
   group create NAME --kind pod|team [--open-pr-limit N]

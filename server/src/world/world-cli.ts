@@ -1,3 +1,4 @@
+import { handleWorldResults } from "./world-cli-results";
 import { runBoardElementCommand } from "./world-cli-elements";
 import { planBoardPatch } from "./board-plan";
 import { featureCliHandlers } from "../features/cli-catalog";
@@ -75,11 +76,9 @@ import type { WorldSnapshotResult } from "./snapshot";
 import { worldLs } from "./world-cli-ls";
 import {
   LEDGER_LIMITS,
-  RESULT_STATUSES,
   type CliActor,
   type LedgerChange,
   type LedgerProbe,
-  type ResultStatus,
   type LedgerStore,
 } from "./world-ledger";
 /**
@@ -94,6 +93,10 @@ export type WorldCliDeps = {
   features?: FeatureApis;
   board: Pick<BoardStorePort, "get" | "patch" | "patchIf">;
   ledger: LedgerStore;
+  results?: Pick<
+    ReturnType<typeof import("./result-delivery").createResultDelivery>,
+    "record" | "list"
+  >;
   /** Only a durable committed store may issue this receipt. */
   ledgerReceipt?(recordId: string): string | undefined;
   recordAnswer?(
@@ -607,6 +610,16 @@ export function createWorldCli(
         },
       });
     }
+    if (command === "result" || command === "result ls")
+      return handleWorldResults(
+        deps,
+        command === "result" ? "result" : "result ls",
+        params,
+        actor,
+        now,
+        recheck,
+        text,
+      );
     if (command === "ask" || command.startsWith("ask "))
       return handleWorldAsk(deps, command, params, actor, now);
     const record = recordWithDeps.bind(null, completion);
@@ -798,37 +811,6 @@ export function createWorldCli(
           },
           actor,
         );
-      }
-      case "result": {
-        const status = (params.status ?? "done") as ResultStatus;
-        if (!RESULT_STATUSES.includes(status))
-          usage(`status: one of ${RESULT_STATUSES.join(", ")}`);
-        const pr =
-          params.pr === undefined
-            ? undefined
-            : Number.isInteger(params.pr) && (params.pr as number) > 0
-              ? (params.pr as number)
-              : usage("--pr takes a pull request number");
-        const id = await deps.ledger.nextId("r");
-        const entry = {
-          id,
-          at: now(),
-          actor,
-          task: text(params.task, "--task", LEDGER_LIMITS.task),
-          summary: text(params.summary, "the summary"),
-          status,
-          ...(pr ? { pr } : {}),
-        };
-        deps.publishLedger(
-          await deps.ledger.update((document) => document.results.push(entry)),
-        );
-        return entry;
-      }
-      case "result ls": {
-        const task = typeof params.task === "string" ? params.task : "";
-        return deps.ledger
-          .get()
-          .results.filter((entry) => !task || entry.task === task);
       }
       case "spawned-by": {
         if (!actor.verified || !host || !actor.pane_id)

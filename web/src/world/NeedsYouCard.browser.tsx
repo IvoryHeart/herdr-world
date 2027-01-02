@@ -97,6 +97,23 @@ const world = {
 // What World published: q-long placed on atlas, q-short unplaced, then the
 // two blocked agents.
 const needsYou = publishedNeedsYou({
+  results: [
+    {
+      id: "r-wake-preview",
+      at: 0,
+      task: "wake-preview",
+      summary: "Three workers finished; results are retained.",
+      status: "done",
+      receiver: "g-parent",
+      decided: "named",
+      received_at: null,
+      wake: {
+        state: "uncertain",
+        reason:
+          "Receiver closed after a possible wake; World will not send it again automatically.",
+      },
+    },
+  ],
   asks: [
     ["q-long", 0, asker],
     ["q-short", 0],
@@ -198,6 +215,22 @@ flushSync(() =>
 async function run() {
   await frame();
   await frame();
+  const result = document.querySelector(
+    '[data-needs-you-item="result:r-wake-preview"]',
+  );
+  check(
+    result?.textContent?.includes("Three workers finished") === true,
+    "retained result is reachable in Needs you",
+  );
+  check(
+    result?.textContent?.includes("will not send it again automatically") ===
+      true,
+    "uncertain wake explains its recovery",
+  );
+  check(
+    !result?.querySelector("textarea, input, button"),
+    "result recovery offers no invented answer or automatic resend",
+  );
   const card = document.querySelector<HTMLElement>(
     '[data-needs-you-item="ask:q-long"]',
   )!;

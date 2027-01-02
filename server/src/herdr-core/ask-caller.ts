@@ -108,8 +108,15 @@ function cliHost(
             return false;
           }
         },
-        send: (text, beforeSubmit, authorized) =>
-          runtime.send(fence, text, beforeSubmit, undefined, authorized),
+        send: (text, beforeSubmit, authorized, onlyIfIdle) =>
+          runtime.send(
+            fence,
+            text,
+            beforeSubmit,
+            undefined,
+            authorized,
+            onlyIfIdle,
+          ),
       };
     },
     describe: async (address) => {

@@ -82,3 +82,30 @@ source that honors its declared recovery contract. It does not prove power-loss
 or filesystem safety, network delivery, source idempotency implementations,
 external agent execution/reading, or temporal fairness. The unchanged platform
 and native consumer jobs remain required.
+
+## Result wake consumer
+
+`server/src/world/result-delivery.test.ts` exercises the same opaque runner and
+real SQLite with reference-only `wake` rows and the production checked input
+path. It covers three-result batching, content isolation, task-limited stdout
+receipts, protected retention, busy and draft admission, closed/replaced/offline
+receivers, both runtime adapters and all `SESSION_AGENTS` harnesses. TUI lacks
+checked draft preservation and therefore submits no automatic wake, publishing
+its explicit limitation in Needs you. Core tests use its framed client and
+native send with idle/draft admission; synthetic native input is not proof of
+a live harness executing the line.
+
+Pending/claimed/dispatching/delivered reopen cases retain results, retire old
+authority and preserve uncertainty without a second native input. Shared runner
+claims and result admission are serialized so a batch cannot start between
+selecting its pending row and committing a joining result. Only a new result
+creates a wake. Receipt cancels provably unsent work and cannot retract a
+possible send. `server/src/cli/world.test.ts` checks output before receipt and
+broken-pipe retention; `server/src/world/world-cross-view.test.ts` checks the
+published Needs you record across view consumers and CLI.
+
+These concrete storage/input consumers extend the delivery assessment without
+a new abstract model claim: existing effect recovery, recipient and native
+platform models retain their boundaries. Full verification gate and independent
+review remain required in PR CI. No new native exactly-once, execution,
+power-loss or cross-restart continuity guarantee is asserted.

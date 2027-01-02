@@ -218,6 +218,7 @@ export type WorldSnapshotResult = {
   host_grouping?: HostGrouping;
   /** Who needs you under this revision (shared/needsYou.ts). */
   needs_you?: WorldNeedsYou;
+  results?: import("../../../shared/worldResults").WorldResult[];
   /** The finished agents not yet reviewed (shared/worldFinished.ts). */
   finished?: WorldFinished;
   /**
@@ -261,13 +262,14 @@ export type WorldPublished = Record<string, unknown>;
 /**
  * World's own values: read after the revision is taken, so a reply's values
  * are at least that new. `derive` adds, with no await, what follows from the
- * values and connections that one reply carries, so they match exactly.
+ * values, connections and attributed agents that one reply carries, so they match exactly.
  */
 export type WorldPublication = {
   values(): Promise<WorldPublished> | WorldPublished;
   derive?(
     published: WorldPublished,
     connections: readonly WorldConnectionSnapshot[],
+    agents?: readonly WorldAgentEntry[],
   ): WorldPublished;
   /**
    * The reply's connections as published: the same ones, with terminal rows

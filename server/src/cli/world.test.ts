@@ -37,6 +37,54 @@ function context() {
 }
 
 describe("parsing", () => {
+  test("result accepts a receiver and owed reads acknowledge only after output", async () => {
+    expect(
+      parseWorldArgs("result", [
+        "--task",
+        "fixture",
+        "Finished",
+        "--to",
+        "g-parent",
+      ]).params,
+    ).toMatchObject({ to: "g-parent" });
+    expect(parseWorldArgs("result", ["ls", "--owed"]).params).toMatchObject({
+      owed: true,
+    });
+    const f = context();
+    const calls: string[] = [];
+    const transport: WorldCliTransport = async (command, params) => {
+      calls.push(params.received ? "receipt" : command);
+      if (params.received) expect(f.out).toHaveLength(1);
+      return {
+        ok: true,
+        actor: { label: "Receiver", verified: true },
+        result: [{ id: "r-one" }],
+      };
+    };
+    expect(
+      await runWorldCommand(
+        "result",
+        ["ls", "--owed", "--json"],
+        f.context,
+        transport,
+      ),
+    ).toBe(0);
+    expect(calls).toEqual(["result ls", "receipt"]);
+    f.context.log = () => {
+      throw new Error("broken pipe");
+    };
+    calls.length = 0;
+    expect(
+      await runWorldCommand(
+        "result",
+        ["ls", "--owed", "--json"],
+        f.context,
+        transport,
+      ),
+    ).toBe(1);
+    expect(calls).toEqual(["result ls"]);
+  });
+
   test("ask ls uses result ls's common flags without a state filter", () => {
     expect(parseWorldArgs("ask", ["ls", "--json"])).toEqual({
       command: "ask ls",

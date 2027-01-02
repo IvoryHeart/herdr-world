@@ -560,7 +560,7 @@ export function NeedsYouList({
           item={item}
           now={now}
           focused={item.key === focused}
-          stop={item.kind === "asks" ? null : work.stopOf(item.leaf)}
+          stop={item.leaf ? work.stopOf(item.leaf) : null}
           fresh={fresh.has(item.key)}
           onOpened={() => sharedPresence().opened(item.key)}
           onChat={onChat}

@@ -54,6 +54,7 @@
   "effect:world.ask.deliver-answer": "allow allow deny deny deny deny",
   "effect:world.bin.close": "allow deny deny deny deny deny",
   "effect:world.bin.close_core": "allow deny deny deny deny deny",
+  "effect:world.result.wake": "deny deny deny deny deny allow",
   "rpc:agent.list": "allow deny deny deny deny deny",
   "rpc:agent_artifacts.get": "allow deny deny deny deny deny",
   "rpc:agent_checkout.get": "allow deny deny deny deny deny",

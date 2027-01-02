@@ -31,6 +31,7 @@ export function parseLegacyLedger(text: string): LedgerDocument {
       ids.add(row.id);
     }
   }
+  for (const result of doc.results) delete result.owed;
   for (const ask of doc.asks) {
     if (
       typeof ask.question !== "string" ||

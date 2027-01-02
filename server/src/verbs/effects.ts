@@ -6,6 +6,22 @@ import { declare, object, policies, text } from "./declaration";
 export const effectVerbs = [
   declare(
     "effect",
+    "world.result.wake",
+    object({ receiver: text, batch: text }),
+    object(),
+    "opaque",
+    policies({ automation: "allow" }),
+    ["runtime"],
+    [
+      "unread results remain",
+      "original receiver and runtime are current",
+      "agent is idle and input is free",
+    ],
+    [],
+    { queueable: true, version: 1 },
+  ),
+  declare(
+    "effect",
     "notification.show",
     object({ ask_id: text }),
     object(),
