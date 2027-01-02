@@ -13,6 +13,8 @@
   whose migration steps are in its
   [tasks.md](../../changes/archive/2026-12-04-world-one-object/tasks.md).
 - Known breaks by fact, as found: [audit.md](audit.md).
+- Planned shared crew facts, service-derived waits and source ownership:
+  [crew notes](../world-crews/notes.md). The design-only change publishes no new facts yet.
 
 **Harnesses (one list for all of World):**
 

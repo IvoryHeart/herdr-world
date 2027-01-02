@@ -8,6 +8,7 @@
 - Group filters, role/membership forms and interest chips are available on desktop and phone with Back.
 - CLI group/pod/team verbs include roster edits, promotion/import and explicit projected membership moves.
 - TUI/core Room and Desk groups are runtime-owned projections; stored Teams/Pods remain World-owned.
+- Planned Crew kind, shared detail and phone flow: [world-crews design](../../../changes/world-crews/design.md); no crew controls ship in that design PR.
 
 **Code:**
 
@@ -17,6 +18,7 @@
 - `server/src/world/world-cli-groups.ts`
 - `server/src/cli/world-groups.ts`
 - `web/src/world/groups/GroupsWindow.tsx`
+- Crew storage/publication/rendering boundaries: `server/src/storage/world-board.ts`, `shared/worldGroups.ts`, `web/src/world/worldObject.ts`; planned additions are mapped in the crew design.
 
 **Tests:**
 

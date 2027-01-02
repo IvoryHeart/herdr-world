@@ -7,6 +7,7 @@
 **Surfaces:**
 
 - Shared settings, runtime status, durable Board layout and terminal marks.
+- Planned crew tables, admission and open-work result protection: [world-crews](../../changes/world-crews/design.md). This design adds no schema or files yet.
 
 **Code:**
 
@@ -17,6 +18,7 @@
 - `server/src/storage/catalog.test.ts`
 - `scripts/storage-catalog.ts`
 - `scripts/storage-catalog-sources.ts`
+- Crew implementation boundaries: `server/src/storage/world-schema.ts`, `server/src/storage/world-storage.ts`, `server/src/storage/world-writer.ts`, `server/src/storage/world-board.ts`; proposed rows remain in the crew design pending approval.
 
 - `server/src/workspace/`
 - `server/src/worktree/`
