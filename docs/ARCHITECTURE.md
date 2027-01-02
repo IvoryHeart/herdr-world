@@ -161,9 +161,20 @@ sequenceDiagram
 
 ### Adding a runtime
 
-New terminal runtimes keep appearing. Rex from
-[Superlogical](https://www.superlogical.com/) is one. A third runtime joins as
-another provider beside the two above. It must not be a mode of either.
+The active [runtime support design](../openspec/changes/world-runtime-support/design.md)
+defines what counts as a runtime, its eight Watch needs, four support bands and
+individual abilities, reported status, exact conversation ownership and fenced
+controls. Its [public evidence](../openspec/changes/world-runtime-support/runtime-evidence.md)
+fills in Herdr, herdr-core, tmux, Rex and LangGraph Server, including unknowns.
+This is design only: World still has the two providers above. The seam below is
+today's terminal-shaped implementation, not a requirement for every future desk.
+
+A third runtime joins as its own provider. tmux proceeds first while Rex's
+licence question is open; no Rex code precedes that decision. Harness-hosted
+background sessions follow, then LangGraph Server when someone has a real server
+to connect. A LangGraph thread is a desk without a fake terminal or folder.
+Watching alone is real support: the target contract publishes Watch, Read, Talk
+and Drive with exact runtime/desk abilities rather than promising all controls.
 
 **What a new provider implements and owns:**
 
@@ -199,15 +210,23 @@ does. A runtime without its own layout gets World-owned rooms in SQLite, as
 core does.
 
 **Debt a third runtime would have to generalise.** These places are Herdr- or
-core-specific today. They are recorded here and not refactored yet:
+core-specific today. They are recorded here and not refactored yet. The
+[code audit](../openspec/changes/world-runtime-support/migration-audit.md)
+checks every group below, classifying harmless labels, shared ability/resource
+checks and provider-owned mechanics. It finds 84 source files mentioning the
+literal `"herdr-core"` outside the provider and test support across service,
+browser and shared code; name-free two-provider assumptions add further seams.
+Generalisation lands together with the first new runtime, neither before nor
+after it. Its [conformance plan](../openspec/changes/world-runtime-support/conformance.md)
+names models, real consumers, platform checks and all surface obligations.
 
-- The runtime kind is a two-value union: `WorldRuntimeKind`
-  (`world/runtime-registry.ts`) and the browser's host and pane fields, all
+- Runtime kind fields accept only the two providers: the registry's
+  `WorldRuntimeStatus` (`world/runtime-registry.ts`) and snapshot/pane fields
+  mark core with `runtime?: "herdr-core"`; shared grouping uses
   `"herdr" | "herdr-core"`. `isCoreProfile` (`connections/profiles.ts`) tells
-  the two connection kinds apart. The snapshot
-  marks only core (`runtime?: "herdr-core"` in `world/snapshot.ts`).
+  the two connection kinds apart.
 - `worldRuntimeRegistry(tui, core)` takes exactly two managers.
-- Code branches on `runtime === "herdr-core"` in more than 20 service and browser
+- Code branches on `runtime === "herdr-core"` in service and browser
   modules. Among them are snapshot, bin close, ask delivery, Ranger context,
   launcher, inspector selection, Town reads, Chat and the connection switcher.
   Search for `"herdr-core"` under `server/src` and `web/src`.
@@ -226,8 +245,9 @@ core-specific today. They are recorded here and not refactored yet:
   app's `WorktreeLifecycleDialog`, tied to the focused connection);
   `CoreKillConfirm`, a promise around the shared `ConfirmDialog` that adds the
   list of terminals ending with the kill; and `CorePin`, the peek's pin,
-  because only core shares a pin with Herdr's apps. Town's step lines and quest badges still skip
-  core agents' conversations (`useTownStepReads.ts`, `agentQuests.ts`).
+  because only core shares a pin with Herdr's apps. Town's step lines still skip
+  core conversations (`useTownStepReads.ts`); quest reads already use the shared
+  desk read for both (`agentQuests.ts`).
 - Capabilities are not declared per node. Core nodes are marked view-only
   (`CORE_VIEW_ONLY_REASON`) and let back in through `coreControl`,
   `isCoreResourceNode` and `inspectorAdmits` exceptions (`world/worldObject.ts`,
@@ -249,15 +269,20 @@ core-specific today. They are recorded here and not refactored yet:
   migration, startup and replacement, rather than asking a per-runtime
   connection manager.
 
-**Where Rex would map.** Superlogical's public pages, read 2026-11-15, describe
-Rex as a terminal multiplexer in public beta. They mention long-lived sessions
-that survive disconnects, terminal blocks in split panes, and a Rex server
-self-hosted by the macOS app, with servers for Linux and Windows. Clients
-include web, macOS and iOS. Those facts map to the connection kind and
-transport, to identity (a server and its sessions), and to the read model
-(sessions and panes). The pages say nothing about a client protocol, socket or
-SSH access, agent status, input, size, files or session identity. Every other
-seam item stays open until Rex documents it.
+**Where Rex would map.** Public pages checked 2 January 2027 now document a
+[server control API](https://www.superlogical.com/rex/docs/automate/server-api.md)
+with method schemas and API revisions, and [CLI targets](https://www.superlogical.com/rex/docs/automate/cli.md)
+with stable session/window/block IDs. Screen capture, text/key input, creation,
+closing, labels and layout/resize primitives are documented. [Events](https://www.superlogical.com/rex/docs/reference/events.md)
+include process, size and [OSC 7501 status](https://www.superlogical.com/rex/docs/build/program-status.md)
+changes. [Remote access](https://www.superlogical.com/rex/docs/linux/remote-access)
+covers Unix sockets, Windows named pipes, SSH and network listeners. SSH can
+autostart a personal server, so an existing-only World connection still needs
+proof. Boot identity, bounded complete enumeration, exact harness conversation
+binding and safe control receipts remain unconfirmed; the
+[eight-needs/four-level matrix](../openspec/changes/world-runtime-support/runtime-evidence.md)
+records them. Public documentation is not licence clearance: no Rex code before
+the owner resolves that question, and none was installed or run for this design.
 
 ## System overview
 
