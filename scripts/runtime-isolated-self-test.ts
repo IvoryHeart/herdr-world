@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { WorldSnapshotResult } from "../server/src/world/snapshot-types";
+import { startIdeStandIn } from "./testing/runtime-isolated-ide";
 import {
   assertIsolation,
   type Kit,
@@ -125,12 +126,20 @@ export async function worldProbe(kit: Kit) {
 export async function selfTest(name: string) {
   let kit: Kit | undefined;
   let probe: Awaited<ReturnType<typeof worldProbe>> | undefined;
+  let ide: Awaited<ReturnType<typeof startIdeStandIn>> | undefined;
   try {
     kit = await startKit(name);
     console.log(
       `start: ${JSON.stringify({ url: `http://127.0.0.1:${kit.port}`, session: kit.session, versions: kit.versions })}`,
     );
+    ide = await startIdeStandIn(kit);
     console.log(`status: ${JSON.stringify(await assertIsolation(kit))}`);
+    const exec = await run(kit, ["/usr/bin/printf", "kit-ide-exec-ready"]);
+    if (exec !== "kit-ide-exec-ready")
+      throw new Error("exec with the IDE stand-in failed");
+    console.log(
+      "IDE stand-in: server and detached terminal running (no download)",
+    );
     probe = await worldProbe(kit);
     const workspace = JSON.parse(
       await run(kit, [
@@ -217,6 +226,7 @@ export async function selfTest(name: string) {
   } finally {
     probe?.close();
     if (kit) await finishSelfTest(kit);
+    await ide?.exited;
   }
 }
 

@@ -95,7 +95,8 @@ bun run runtime:isolated status --name acceptance
 ```
 
 Stop prints the number of processes removed and confirms folder removal. It
-removes all run-owned processes (including terminal holders and harness children),
+removes all run-owned processes (including IDE servers, their terminals, terminal
+holders and harness children),
 sockets, logs, scratch authentication and data folders. A second stop reports
 `stopped`. The empty private `/tmp/world-kit-<uid>` coordination directory can
 remain; it holds no run state or lock files. Do not delete it while a kit command
@@ -126,6 +127,11 @@ remaining processes and no run folder. Readiness uses filesystem and WebSocket
 events with deadlines, not sleep/check loops. Missing runtimes or failed
 observation fail the command and still clean up.
 
+The self-test also starts an inert IDE stand-in with a detached terminal and
+checks isolation and command execution while it runs. It never downloads VS Code
+or another IDE provider. Stop must remove both stand-in processes, including
+after the World crash.
+
 For owner-runtime evidence, read `herdr workspace list` and `herdr-core ls` in
 the owner's **already running default** environment before and after the test.
 Do not run core's CLI against a missing default socket: even reads can autostart
@@ -149,7 +155,9 @@ never contacts those default runtimes.
   `HC_TERMINAL_SOCKET`. The kit clears all inherited `HERDR_*`/`HC_*`, supplies
   only its own endpoint settings, validates the narrow context list and requires
   the terminal socket to match its private core endpoint. Unknown runtime
-  variables fail loudly rather than allowing a fallback.
+  variables fail loudly rather than allowing a fallback. World's IDE launch
+  marker (`HERDR_WORLD_IDE`) is accepted only on processes carrying this kit's
+  own run marker; `exec`, `status` and `stop` work while the IDE is running.
 - **Explicit World startup sockets can duplicate a saved TUI profile.** The
   generated registry uses World's `startup-default` identity plus `kit-core`,
   yielding exactly the two isolated connections.
