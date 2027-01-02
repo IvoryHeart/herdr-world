@@ -97,8 +97,8 @@ export type TerminalFileScope = SourceFileFolders & {
 };
 
 /**
- * A relative terminal path resolves like an agent's Chat link (#1875): under
- * the pane's folder, that folder's repository root, then the pane's starting
+ * A relative terminal path (#1875; agent text opens only from its own folder,
+ * #1981) resolves under the pane's folder, that folder's repository root, then the pane's starting
  * folder, and last under the workspace root as before. Each path maps to the
  * first candidate that exists. A candidate inside the checkout is asked as a
  * checkout-relative path, never as an absolute one: an absolute path would skip

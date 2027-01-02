@@ -420,6 +420,7 @@ const BubbleBody = memo(function BubbleBody({
           )
         ) : (
           <MarkdownPreview
+            agentText
             sourceCwd={entry.cwd}
             text={preview}
             className="agent-history-chat-markdown"

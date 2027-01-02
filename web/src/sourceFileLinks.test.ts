@@ -8,6 +8,8 @@ import {
   sourceFileWithinWorktree,
   sourceFileOnHost,
   sourceFileFromMessage,
+  sourceFileAsAsked,
+  sourceFilePathRule,
 } from "./sourceFileLinks";
 
 test("source links keep their line or Markdown heading, including escaped paths", () => {
@@ -237,25 +239,14 @@ function host(existing: readonly string[]) {
   return { batches, exists };
 }
 
-test("a relative link resolves under the message folder, its repository root, then the starting folder (#1875)", async () => {
+test("terminal output looks under the pane's folder, its repository root, then the starting folder (#1875)", async () => {
   const deep = "/project/example-repo/.agents/notes/cli-design";
-  const design = ".agents/notes/cli-design/design.md";
-  const repo = host([
-    "/project/example-repo/.git",
-    `/project/example-repo/${design}`,
+  // One marker batch (nearest folder first, never above it).
+  const repo = host(["/project/example-repo/.git"]);
+  expect(await sourceFileBases(undefined, { cwd: deep }, repo.exists)).toEqual([
+    deep,
+    "/project/example-repo",
   ]);
-  expect(
-    await resolveSourceFileLink(
-      undefined,
-      { path: design, line: 3 },
-      { cwd: deep },
-      repo.exists,
-    ),
-  ).toEqual({
-    kind: "found",
-    link: { path: `/project/example-repo/${design}`, line: 3 },
-  });
-  // One marker batch (nearest folder first, never above it), one candidate batch.
   expect(repo.batches).toEqual([
     [
       `${deep}/.git`,
@@ -264,17 +255,7 @@ test("a relative link resolves under the message folder, its repository root, th
       "/project/example-repo/.git",
       "/project/.git",
     ],
-    [`${deep}/${design}`, `/project/example-repo/${design}`],
   ]);
-  // The recorded folder wins when its file exists.
-  expect(
-    await resolveSourceFileLink(
-      undefined,
-      { path: "design.md" },
-      { cwd: deep },
-      host(["/project/example-repo/.git", `${deep}/design.md`]).exists,
-    ),
-  ).toEqual({ kind: "found", link: { path: `${deep}/design.md` } });
   // A nested repository (a submodule or a worktree's `.git` file) is the
   // nearest one, as Git finds it.
   expect(
@@ -285,15 +266,17 @@ test("a relative link resolves under the message folder, its repository root, th
     ),
   ).toEqual([`${deep}/sub`, deep]);
   // The starting folder is last, and only when it differs.
-  const start = host(["/project/start/notes.md"]);
   expect(
-    await resolveSourceFileLink(
+    await sourceFileBases(
       undefined,
-      { path: "notes.md" },
       { cwd: "/project/example-repo/src", startCwd: "/project/start/" },
-      start.exists,
+      host(["/project/example-repo/.git"]).exists,
     ),
-  ).toEqual({ kind: "found", link: { path: "/project/start/notes.md" } });
+  ).toEqual([
+    "/project/example-repo/src",
+    "/project/example-repo",
+    "/project/start",
+  ]);
   expect(
     await sourceFileBases(
       undefined,
@@ -301,41 +284,69 @@ test("a relative link resolves under the message folder, its repository root, th
       host([]).exists,
     ),
   ).toEqual(["/project/a"]);
-  // Nothing exists: every candidate tried, nothing to link.
+  // A very deep folder looks at most MAX_REPOSITORY_ANCESTORS folders up.
+  const deeper = host([]);
+  await sourceFileBases(
+    undefined,
+    { cwd: `/${Array.from({ length: 40 }, (_, i) => `d${i}`).join("/")}` },
+    deeper.exists,
+  );
+  expect(deeper.batches[0]).toHaveLength(MAX_REPOSITORY_ANCESTORS);
+});
+
+test("a link in agent text resolves only to its admitted target, never another folder (#1981)", async () => {
+  const deep = "/project/example-repo/.agents/notes/cli-design";
+  const design = ".agents/notes/cli-design/design.md";
+  // Written relative to the repository root while the agent was deeper: the
+  // message's folder is the only place looked, so it is missing.
+  const repo = host([
+    "/project/example-repo/.git",
+    `/project/example-repo/${design}`,
+  ]);
   expect(
     await resolveSourceFileLink(
       undefined,
-      { path: "gone.md" },
-      { cwd: "/project/example-repo/src", startCwd: "/project/start" },
-      host(["/project/example-repo/.git"]).exists,
+      { path: design, line: 3 },
+      deep,
+      repo.exists,
     ),
   ).toEqual({
     kind: "missing",
-    tried: [
-      { path: "/project/example-repo/src/gone.md" },
-      { path: "/project/example-repo/gone.md" },
-      { path: "/project/start/gone.md" },
-    ],
+    tried: [{ path: `${deep}/${design}`, line: 3 }],
   });
-});
-
-test("link resolution stays inside an admitted worktree's paths and is bounded", async () => {
-  // Inside the selected worktree, candidates are worktree-relative.
+  // One bounded batch, no repository markers.
+  expect(repo.batches).toEqual([[`${deep}/${design}`]]);
+  // The message's folder's own file opens.
+  expect(
+    await resolveSourceFileLink(
+      undefined,
+      { path: "notes.md", line: 4 },
+      "/project/example-repo/src",
+      host([
+        "/project/example-repo/notes.md",
+        "/project/example-repo/src/notes.md",
+      ]).exists,
+    ),
+  ).toEqual({
+    kind: "found",
+    link: { path: "/project/example-repo/src/notes.md", line: 4 },
+  });
+  // Inside the selected worktree, the target is worktree-relative.
   expect(
     await resolveSourceFileLink(
       "/project/demo",
-      { path: "docs/a.md" },
-      { cwd: "/project/demo/docs" },
-      host([".git", "docs/a.md"]).exists,
+      { path: "a.md" },
+      "/project/demo/docs",
+      host(["docs/a.md"]).exists,
     ),
   ).toEqual({ kind: "found", link: { path: "docs/a.md" } });
-  // Absolute links are checked as they are, without marker reads.
+  // Absolute links are checked exactly as written.
   const absolute = host([]);
   expect(
     await resolveSourceFileLink(
       undefined,
       { path: "/project/x.ts" },
-      {},
+      undefined,
       absolute.exists,
     ),
   ).toEqual({ kind: "missing", tried: [{ path: "/project/x.ts" }] });
@@ -343,24 +354,21 @@ test("link resolution stays inside an admitted worktree's paths and is bounded",
   // No recorded folder: unsupported, and nothing is read.
   const none = host([]);
   expect(
-    await resolveSourceFileLink(undefined, { path: "a.md" }, {}, none.exists),
+    await resolveSourceFileLink(
+      undefined,
+      { path: "a.md" },
+      undefined,
+      none.exists,
+    ),
   ).toEqual({ kind: "unsupported" });
   expect(none.batches).toEqual([]);
-  // A very deep folder looks at most MAX_REPOSITORY_ANCESTORS folders up.
-  const deep = host([]);
-  await sourceFileBases(
-    undefined,
-    { cwd: `/${Array.from({ length: 40 }, (_, i) => `d${i}`).join("/")}` },
-    deep.exists,
-  );
-  expect(deep.batches[0]).toHaveLength(MAX_REPOSITORY_ANCESTORS);
   // Windows hosts resolve under drive folders.
   expect(
     await resolveSourceFileLink(
       undefined,
       { path: "src/a.ts" },
-      { cwd: "C:\\work\\repo\\src" },
-      host(["C:/work/repo/.git", "C:/work/repo/src/a.ts"]).exists,
+      "C:\\work\\repo",
+      host(["C:/work/repo/src/a.ts"]).exists,
     ),
   ).toEqual({ kind: "found", link: { path: "C:/work/repo/src/a.ts" } });
   expect(
@@ -368,4 +376,58 @@ test("link resolution stays inside an admitted worktree's paths and is bounded",
       files: [{ candidate: "a", path: "a" }, { candidate: 1 }, null],
     }),
   ).toEqual(new Set(["a"]));
+});
+
+test("a full path opens exactly as written, never against another folder (#1981)", () => {
+  const report = { path: "/srv/example/project/.agents/report.md", line: 7 };
+  // The explorer's root is the workspace folder, not where the file is read.
+  expect(sourceFileAsAsked("/srv/example/project", report)).toEqual(report);
+  expect(sourceFileAsAsked("/srv/example/other", report)).toEqual(report);
+  // Inside the selected worktree it is read through that worktree, as a Chat
+  // link is; outside it, still exactly as written.
+  expect(
+    sourceFileAsAsked("/srv/example/project", report, "/srv/example/project"),
+  ).toEqual({ path: ".agents/report.md", line: 7 });
+  expect(
+    sourceFileAsAsked("/srv/example/other", report, "/srv/example/other"),
+  ).toEqual(report);
+  expect(
+    sourceFileAsAsked("/srv/example/project", { path: "src/a.ts" }),
+  ).toEqual({ path: "src/a.ts" });
+  expect(
+    sourceFileAsAsked("/srv/example/project", { path: "../a.ts" }),
+  ).toBeNull();
+  expect(sourceFilePathRule("https://example.test/x")).toBeUndefined();
+  expect(
+    sourceFilePathRule(
+      "/srv/example/project/.agents/report.md:7",
+      "/elsewhere",
+    ),
+  ).toEqual({
+    kind: "open",
+    link: report,
+    title: "Open /srv/example/project/.agents/report.md at line 7",
+  });
+  expect(sourceFilePathRule("C:\\work\\notes.md:2")).toMatchObject({
+    kind: "open",
+    link: { path: "C:/work/notes.md", line: 2 },
+  });
+  expect(sourceFilePathRule("notes.md:3", "/srv/example/web")).toMatchObject({
+    kind: "open",
+    link: { path: "/srv/example/web/notes.md", line: 3 },
+  });
+  // Parent steps from the agent's folder stay allowed, shown on hover.
+  expect(sourceFilePathRule("../up.md", "/srv/example/web")).toMatchObject({
+    kind: "open",
+    link: { path: "/srv/example/up.md" },
+    title: "../up.md, relative to /srv/example/web",
+  });
+  // No published folder (a Ranger reply names only a workspace): plain text.
+  expect(sourceFilePathRule("notes.md")).toMatchObject({
+    kind: "refused",
+    reason: expect.stringContaining("published no folder"),
+  });
+  expect(sourceFilePathRule("~/notes.md", "/srv/example/web")).toMatchObject({
+    kind: "refused",
+  });
 });

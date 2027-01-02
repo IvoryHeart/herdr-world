@@ -485,16 +485,21 @@ function InspectorResources({
       worktree.view?.selected?.canonicalRoot ??
       workspace?.worktree?.checkout_path ??
       workspace?.cwd,
+    worktreeRoot: worktree.view?.selected?.canonicalRoot,
     ready: !!(scope && workspace),
     consume: () => onChange({ fileIntent: undefined }),
     open: loadFile,
   });
 
-  useArtefactFileRequests(conversation, !!(scope && workspace), (entry) => {
-    onChange({ view: "files" });
-    onResourceFocus();
-    loadFile(entry);
-  });
+  useArtefactFileRequests(
+    conversation,
+    !!(scope && workspace),
+    (entry, line) => {
+      onChange({ view: "files" });
+      onResourceFocus();
+      loadFile(entry, undefined, line);
+    },
+  );
 
   useEffect(() => {
     if (conversation.view !== "files" || !scope || fileSelection.entry) return;

@@ -152,7 +152,6 @@ test("Chat source links navigate through the admitted Inspector binding", async 
             worktree: view,
             paneId: "pane",
             sessionFingerprint: "session",
-            startCwd: "/project/start",
             workspaceId: "workspace",
             previewRequestRef,
             hostClient: base,
@@ -233,7 +232,18 @@ test("Chat source links navigate through the admitted Inspector binding", async 
     const beforeUnresolved = calls.length;
     messageCwd = undefined;
     await render();
-    await click("bare");
+    // #1981: with no recorded folder a relative path is plain text with the
+    // reason on hover; the provider still refuses one if asked directly.
+    const bare = [...node.querySelectorAll(".source-file-refused")].find(
+      (item) => item.textContent === "bare",
+    );
+    expect(bare?.getAttribute("title")).toContain("published no folder");
+    expect(
+      [...node.querySelectorAll("a")].some(
+        (item) => item.textContent === "bare",
+      ),
+    ).toBe(false);
+    await act(async () => navigate?.("main.ts:9"));
     expect(calls.length).toBe(beforeUnresolved);
     failed("does not record");
     messageCwd = "/project/demo";
@@ -303,57 +313,46 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       entry: { path: "revised/main.ts" },
       line: 9,
     });
-    // #1875: a path relative to the repository root, written while the
-    // agent's folder was deeper, opens the file that exists, not cwd + path.
+    // #1981: a relative path opens only under the folder recorded with the
+    // message, the one its hover named; never the repository root or the
+    // agent's starting folder, even when a same-named file exists there.
     const deep = "/project/demo/.agents/notes/cli-design";
     const design = ".agents/notes/cli-design/design.md";
     exists = (path) => path === ".git" || path === design;
     let checks = resolves.length;
+    let reads = calls.length;
     await act(async () => navigate?.(design, deep));
-    expect(selection).toMatchObject({
-      entry: { path: design },
-      loading: false,
-      error: null,
-    });
-    expect(calls.at(-1)).toMatchObject({
-      method: "file.read",
-      path: design,
-      agent_worktree: target,
-    });
-    // Bounded, read-only and on the bound connection: one batch of `.git`
-    // markers, then one batch of candidates.
+    failed(`File not found: ${design}`);
+    expect(calls.length).toBe(reads);
+    // Bounded, read-only and on the bound connection: one batch holding the
+    // one admitted target.
     const asked = resolves.slice(checks);
-    expect(asked).toHaveLength(2);
-    for (const request of asked) {
-      expect(request).toMatchObject({
-        workspace_id: "workspace",
-        agent_worktree: target,
-      });
-      expect((request.paths as string[]).length).toBeLessThanOrEqual(16);
-    }
-    expect(asked[1]!.paths).toEqual([
-      `.agents/notes/cli-design/${design}`,
-      design,
-      `/project/start/${design}`,
-    ]);
-    // The repository root comes before the starting folder ...
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
+      workspace_id: "workspace",
+      agent_worktree: target,
+      paths: [`.agents/notes/cli-design/${design}`],
+    });
     exists = (path) =>
       path === ".git" ||
       path === "notes.md" ||
       path === "/project/start/notes.md";
-    await act(async () => navigate?.("notes.md", "/project/demo/src"));
-    expect(selection).toMatchObject({ entry: { path: "notes.md" } });
-    // ... and the starting folder is the last place looked.
-    exists = (path) => path === "/project/start/notes.md";
+    await act(async () => navigate?.("notes.md:4", "/project/demo/src"));
+    failed("File not found: notes.md");
+    expect(calls.length).toBe(reads);
+    // The recorded folder's own file opens at its line.
+    exists = (path) => path === "src/notes.md";
     await act(async () => navigate?.("notes.md:4", "/project/demo/src"));
     expect(selection).toMatchObject({
-      entry: { path: "/project/start/notes.md" },
+      entry: { path: "src/notes.md" },
       line: 4,
       loading: false,
+      error: null,
     });
+    expect(calls.at(-1)).toMatchObject({ path: "src/notes.md" });
     // Nothing exists: a clear "not found", and no read of a missing file.
     exists = () => false;
-    const reads = calls.length;
+    reads = calls.length;
     await act(async () => navigate?.("missing.md", "/project/demo/src"));
     failed("File not found: missing.md");
     // Only the first line names the path that Files shows and Copy writes.
@@ -361,7 +360,7 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       "File not found: missing.md",
     );
     expect((selection as Selection | null)?.error).toContain("src/missing.md");
-    expect((selection as Selection | null)?.error).toContain(
+    expect((selection as Selection | null)?.error).not.toContain(
       "/project/start/missing.md",
     );
     expect(calls.length).toBe(reads);
@@ -852,6 +851,25 @@ test("Chat source links navigate through the admitted Inspector binding", async 
       origin: other,
       file: { path: "/project/reference/main.ts", line: 12 },
     });
+    // #1981: a Ranger source names a workspace, not a folder the agent
+    // published, so a relative path stays plain text and never opens there.
+    await act(async () =>
+      root.render(
+        h(RangerAnswer, {
+          message: { text: "[relative](notes.md:4)", sources: [source] },
+          onOpen: (origin, file) => rangerOpens.push({ origin, file }),
+        }),
+      ),
+    );
+    expect(
+      [...node.querySelectorAll("a")].some(
+        (item) => item.textContent === "relative",
+      ),
+    ).toBe(false);
+    expect(
+      node.querySelector(".source-file-refused")?.getAttribute("title"),
+    ).toContain("published no folder");
+    expect(rangerOpens.length).toBe(2);
     mock.module("./components/AgentChat", () => ({
       AgentChat: () =>
         h(
