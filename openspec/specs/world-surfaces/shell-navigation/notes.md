@@ -169,9 +169,10 @@
   only. At most 6 files and 10 lines show; a cut list, a skipped project, an
   offline host or one that didn't answer in 4 s is said below the rows.
   Choosing a row opens the file at that line in **Files**; with Code in
-  front, Code shows that project (starting its IDE as **Open** would) and
-  reloads its workbench with VS Code's `folder` and `payload` query
-  (`openFile` with `gotoLineMode`), which keeps unsaved edits. Nothing found
+  front, it goes through Open in Code's request (`codeFront.ts` →
+  `codeOpenRequest.ts`) on the search's connection and generation: Code
+  shows that project, starts its IDE if none runs and reveals the file at
+  its line in place. Nothing found
   says **No matches**; a phrase
   must contain every word of a command to list it. Agents are found in its **In World** group,
   in every view (see Find or act in terminal-windows notes); Spaces has no

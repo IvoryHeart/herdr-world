@@ -42,7 +42,7 @@ Markdown links raw (`[cart.ts](src/cart.ts)`), and Files said "1 matches".
   `web/src/components/commandNumberShortcuts.ts`,
   `web/src/world/WorldFoundationApp.tsx`, `web/src/App.tsx`,
   `web/src/world/code/codeProjects.ts`, `web/src/world/code/codeFront.ts`,
-  `web/src/world/code/CodeView.tsx`, `web/src/world/code/keptWorkbenches.tsx`,
+  `web/src/world/code/CodeView.tsx`,
   `web/src/world/DeskScreen.tsx`,
   `web/src/world/DeskView.tsx`, `web/src/fileSearch.ts`,
   `web/src/components/FileExplorerDialog.tsx`, `server/src/workspace/search.ts`.
