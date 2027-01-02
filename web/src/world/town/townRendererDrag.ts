@@ -296,7 +296,9 @@ export function createTownDragEffects(ctx: TownDragContext) {
         .find((candidate) => candidate.key === targetKey);
       const cell =
         layoutCells.get(targetKey) ??
-        room?.cells.find((candidate) => !candidate.deskKey);
+        room?.cells.find((candidate) => !candidate.deskKey) ??
+        // A full room draws the desk last of those it shows.
+        room?.cells[room.cells.length - 1];
       if (cell) {
         drag.target = {
           x: (cell.x + 1) * T - 3,

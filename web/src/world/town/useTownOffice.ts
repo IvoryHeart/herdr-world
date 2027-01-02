@@ -15,7 +15,12 @@ import { createTownBuildings } from "./townBuildings";
 import { useHostGrouping } from "../useHostGroups";
 
 /** Town reveals the first 24 native-order tabs, then 20 more per expansion. */
-export function useTownOffice(world: WorldObject, selectedId: string | null) {
+export function useTownOffice(
+  world: WorldObject,
+  selectedId: string | null,
+  /** The card key of the tab just moved, drawn even in a folded room. */
+  movedTabKey: string | null = null,
+) {
   useEffect(() => worldRuntimeStore.retainView("town"), []);
   const projectOffice = useMemo(
     () => createOfficeProjector(TOWN_PRESENTATION_BOUNDS),
@@ -78,8 +83,12 @@ export function useTownOffice(world: WorldObject, selectedId: string | null) {
   // Every view of an endpoint reads its anchor's pins (useDeskPins.ts
   // `anchoredDeskPins`), so a stand-in admits them first in folded rooms.
   const pinnedTabs = useMemo(
-    () => new Set(pinnedTabKeys ? pinnedTabKeys.split("\n") : []),
-    [pinnedTabKeys],
+    () =>
+      new Set([
+        ...(pinnedTabKeys ? pinnedTabKeys.split("\n") : []),
+        ...(movedTabKey ? [movedTabKey] : []),
+      ]),
+    [pinnedTabKeys, movedTabKey],
   );
   // Buildings are World's published groups (townBuildings.ts).
   const buildings = useMemo(() => createTownBuildings(), []);

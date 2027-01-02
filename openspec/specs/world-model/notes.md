@@ -75,7 +75,8 @@
   enriched lists, its navigation facts and the geometry of every admitted split
   and active tab up to the 2,048-tab bound, reused until an event; pane scroll is
   not published; session activity is the per-session maximum kept by
-  `server/src/world/agent-activity-cache.ts`) and
+  `server/src/world/agent-activity-cache.ts`; slow turn times and activity follow
+  the lists, `server/src/world/late-facts.ts`) and
   `server/src/world/host-watch.ts` (while a browser is connected, re-reads every
   ready host every five seconds and announces `world_invalidated` only when the
   revision advanced). Spaces shows the published host:

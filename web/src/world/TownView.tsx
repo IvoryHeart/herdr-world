@@ -29,6 +29,7 @@ import { useTownSummary } from "./town/TownSummaryPanel";
 import { offerTownSummary } from "./town/townSummaryRequest";
 import { useTownOffice } from "./town/useTownOffice";
 import { useTownToasts } from "./town/TownToasts";
+import { useTownMovedDesk } from "./town/useTownMovedDesk";
 import { townFoldedActivity } from "./town/townFoldedActivity";
 import { TownCanvas } from "./town/TownCanvas";
 import { putTownDropInBin } from "./town/townBinDrop";
@@ -143,6 +144,7 @@ export default function TownView({
     anchors: Record<string, WorldCanvasAnchor> | null,
   ): void;
 }) {
+  const { moved, showMoved } = useTownMovedDesk();
   const {
     office: observedOffice,
     deskPins,
@@ -151,7 +153,7 @@ export default function TownView({
     foldRevision,
     roomFocus,
     focusRoom,
-  } = useTownOffice(world, selectedId);
+  } = useTownOffice(world, selectedId, moved?.tabKey);
   // World's reception order and finished agents (town/townWaiting.ts).
   const waiting = useTownWaiting(world);
   // Terminal frames and unrelated store updates must not reconcile the scene.
@@ -391,7 +393,7 @@ export default function TownView({
     window.addEventListener(TRACE_TOGGLE_EVENT, toggle);
     return () => window.removeEventListener(TRACE_TOGGLE_EVENT, toggle);
   }, [trace]);
-  const { toast, view: toastsView } = useTownToasts(trace);
+  const { toast, progress, view: toastsView } = useTownToasts(trace);
 
   // A finished agent announces itself once; the rail keeps it until reviewed.
   const finishedAgents = useMemo(
@@ -488,6 +490,8 @@ export default function TownView({
     agentByKey,
     roomForKey,
     toast,
+    progress,
+    showMoved,
     trace,
   });
   const openReply = (tapped: string) => {
@@ -904,7 +908,7 @@ export default function TownView({
                 ...townRoomActions,
                 placeColor: placeColorOf,
               }}
-              search={search.canvas}
+              search={{ ...search.canvas, moved }}
             />
           </TownWorldObjectContext.Provider>
         </div>

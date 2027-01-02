@@ -25,7 +25,7 @@ afterEach(() => {
 
 /** Core rows also exercised through the real provider in server's town-moves test. */
 /** `counted: false`: tab rows without pane_count, as an older core sends. */
-async function setup(counted = true) {
+async function setup(counted = true, moving?: number) {
   const addresses = ["t1", "t2", "t3"];
   const tabs = addresses.map((address, index) => ({
     tab_id: `desk-${address}`,
@@ -97,10 +97,17 @@ async function setup(counted = true) {
     requests.push({ method: id, params: null });
     throw new Error("A core move must never use the TUI connection client");
   }) as typeof bridge.connection;
+  const shownMoves: [string, string][] = [];
+  const progress: string[] = [];
   const actions = townMoveActions({
+    progress: (text) => {
+      progress.push(text);
+      return () => progress.push(`ended after ${toasts.length} notes`);
+    },
+    showMoved: (room, tabId) => shownMoves.push([room.displayLabel, tabId]),
     moveFlow: null,
     setMoveFlow() {},
-    movingKey: null,
+    movingKey: moving === undefined ? null : desk(moving).key,
     setMovingKey() {},
     moveConfirm: null,
     setMoveConfirm: (confirm) => confirmations.push(confirm),
@@ -124,8 +131,50 @@ async function setup(counted = true) {
     toasts,
     confirmations,
     requests,
+    progress,
+    shownMoves,
   };
 }
+
+test("a desk move says it is moving until it ends, then where the desk is", async () => {
+  const s = await setup();
+  const room = s.desk(2).roomKey;
+  expect(await s.actions.runDeskMove(s.desk(0).key, room)).toBe("moved");
+  const label = s.desk(0).displayLabel;
+  expect(s.progress).toEqual([
+    `Moving ${label} to target…`,
+    // The result is said before the progress note goes.
+    "ended after 1 notes",
+  ]);
+  expect(s.toasts).toEqual([["ok", `${label} moved to target`]]);
+  // Town shows the desk in its new room, under its tab's new ID.
+  expect(s.shownMoves).toEqual([["target", "moved"]]);
+});
+
+test("a drop while another move runs says so, and sends nothing", async () => {
+  const s = await setup(true, 1);
+  const [moving, other] = [s.desk(1), s.desk(0)];
+  const room = s.desk(2).roomKey;
+  for (const drop of [
+    () => s.actions.runDeskMove(other.key, room),
+    () => s.actions.runDeskReorder(other.key, null),
+  ]) {
+    s.toasts.length = 0;
+    expect(await drop()).toBe("returned");
+    expect(s.toasts).toHaveLength(1);
+    expect(s.toasts[0]![0]).toBe("error");
+    expect(s.toasts[0]![1]).toStartWith(other.displayLabel);
+    expect(s.toasts[0]![1]).toContain("still");
+  }
+  // The same desk, dropped again.
+  s.toasts.length = 0;
+  expect(await s.actions.runDeskMove(moving.key, room)).toBe("returned");
+  expect(s.toasts).toEqual([
+    ["error", `${moving.displayLabel} is still moving. Wait for it to end.`],
+  ]);
+  expect(s.requests).toEqual([]);
+  expect(s.progress).toEqual([]);
+});
 
 test("a live core agent lifts and moves through its exact core connection and generation", async () => {
   const s = await setup();

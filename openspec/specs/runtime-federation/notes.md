@@ -27,6 +27,7 @@
 - `server/src/notifications/herdr-notification-listener.ts`
 - `server/src/notifications/web-push.test.ts`
 - `server/src/world/host-read.ts`
+- `server/src/world/late-facts.ts` (turn times and session activity, read agent by agent, follow the host's lists instead of holding them)
 - `server/src/world/host-read.test.ts`
 - `server/src/world/host-watch.ts`
 - `server/src/world/host-watch.test.ts`

@@ -1,6 +1,7 @@
 import { clock } from "../../clock";
 /**
- * Town's toasts: short notes at the top of the town, at most three at once.
+ * Town's toasts: short notes at the top of the town, at most three at once,
+ * besides the note of a move still going on, which stays until it ends.
  * A note may offer one action (Tidy rooms' Undo), and then stays a little
  * longer, as Board's Undo does.
  */
@@ -23,11 +24,16 @@ export type TownToast = (
   action?: TownToastAction,
 ) => void;
 
+/** Shows a note until the returned function ends it: work still going on. */
+export type TownProgress = (text: string) => () => void;
+
 type Note = {
   id: number;
   kind: "ok" | "error";
   text: string;
   action?: TownToastAction;
+  /** Work still going on: newer notes never push it out. */
+  progress?: boolean;
 };
 
 /** The notes on screen, kept apart from Town so a toast renders only them. */
@@ -70,7 +76,8 @@ export function useTownToasts(trace: ViewTrace) {
       if (DEVTOOLS) trace.record("toast", { kind, text });
       const id = ++lastId.current;
       notes.update((current) => [
-        ...current.slice(-2),
+        ...current.filter((note) => note.progress),
+        ...current.filter((note) => !note.progress).slice(-2),
         { id, kind, text, action },
       ]);
       clock.setTimeout(
@@ -80,8 +87,20 @@ export function useTownToasts(trace: ViewTrace) {
     },
     [trace, notes],
   );
+  const progress = useCallback<TownProgress>(
+    (text) => {
+      if (DEVTOOLS) trace.record("toast", { kind: "progress", text });
+      const id = ++lastId.current;
+      notes.update((current) => [
+        ...current,
+        { id, kind: "ok", text, progress: true },
+      ]);
+      return () => notes.dismiss(id);
+    },
+    [trace, notes],
+  );
   const view = useMemo(() => <TownToastList notes={notes} />, [notes]);
-  return { toast, view };
+  return { toast, progress, view };
 }
 
 function TownToastList({ notes }: { notes: TownToastNotes }) {
@@ -90,7 +109,9 @@ function TownToastList({ notes }: { notes: TownToastNotes }) {
     <div className="town-toasts" role="status" aria-live="polite">
       {shown.map((item) => (
         <div key={item.id} className={`town-toast town-toast-${item.kind}`}>
-          <i aria-hidden="true">{item.kind === "ok" ? "✓" : "!"}</i>
+          <i aria-hidden="true">
+            {item.progress ? "…" : item.kind === "ok" ? "✓" : "!"}
+          </i>
           {item.text}
           {item.action ? (
             <button

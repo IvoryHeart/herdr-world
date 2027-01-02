@@ -4,7 +4,8 @@
  * when the search ends.
  */
 
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { clock } from "../../clock";
 import type { TownSceneCamera } from "./scene/townSceneCamera";
 import type { TownLayout } from "./townLayout";
 import type { TownModel } from "./townModel";
@@ -15,6 +16,7 @@ import {
   townSearchOffscreen,
   townSearchRect,
 } from "./townSearch";
+import { townHelpRevealPoint } from "./useTownHelpReveal";
 
 /**
  * A search's matches on the map, by Town key (one per result), and the
@@ -29,11 +31,16 @@ export type TownCanvasSearch = {
 /** TownCanvas's search prop: the matches and what the map reports back. */
 export type TownCanvasSearchProps = {
   search: TownCanvasSearch;
+  /** A desk just moved, to bring into view and mark once Town draws it. */
+  moved?: { key: string; seq: number } | null;
   /** How many matches are off-screen, when that changes. */
   onOffscreen?: (count: number) => void;
   /** A chosen match Town does not draw, so it cannot be shown. */
   onUnmapped?: (key: string) => void;
 };
+
+/** How long a desk just moved stays marked. */
+const MOVED_MARK_MS = 4_000;
 
 export function useTownCanvasSearch(
   props: TownCanvasSearchProps | undefined,
@@ -57,7 +64,9 @@ export function useTownCanvasSearch(
     lens: { view: object | null };
   },
 ) {
-  const { search = null, onOffscreen, onUnmapped } = props ?? {};
+  const { search = null, moved = null, onOffscreen, onUnmapped } = props ?? {};
+  /** The move whose desk is marked now. */
+  const [marked, setMarked] = useState<number | null>(null);
   const overLens = lens.view !== null;
   const light = useMemo(
     () =>
@@ -66,8 +75,18 @@ export function useTownCanvasSearch(
             ...townSearchLight(model, search.keys, search.chosen),
             overLens,
           }
-        : null,
-    [model, search, overLens],
+        : moved && marked === moved.seq
+          ? {
+              // Negative: never the number of a search's own pulse.
+              ...townSearchLight(model, [moved.key], {
+                key: moved.key,
+                seq: -moved.seq,
+              }),
+              overLens,
+              moved: true,
+            }
+          : null,
+    [model, search, overLens, moved, marked],
   );
   /** The light for frames drawn outside React's render. */
   const lit = useRef(light);
@@ -142,6 +161,36 @@ export function useTownCanvasSearch(
     if (rect) view.searchFocus(chosen, rect, l, still);
     else unmapped?.(chosen.key);
   }, [view, renderer, ready, failure, searching, chosen]);
+
+  // A moved desk is shown once, when World's new publication has Town draw
+  // it: in view already it is only marked, and a held pointer keeps the town.
+  const revealed = useRef<number | null>(null);
+  useEffect(() => {
+    const drawn = renderer.current;
+    if (!moved || !ready || !drawn || revealed.current === moved.seq) return;
+    const rect = townSearchRect(moved.key, model, layout, () => null);
+    if (!rect) return;
+    revealed.current = moved.seq;
+    setMarked(moved.seq);
+    const { camera } = drawn;
+    const from = camera.toScreen(rect.x, rect.y);
+    const to = camera.toScreen(rect.x + rect.w, rect.y + rect.h);
+    const at = camera.held
+      ? null
+      : townHelpRevealPoint(camera, {
+          left: from.x,
+          top: from.y,
+          right: to.x,
+          bottom: to.y,
+        });
+    if (at) camera.flyTo(at.x, at.y, camera.z, calm ? 0 : 0.5);
+    drawn.invalidate("moved-desk");
+  }, [renderer, ready, moved, model, layout, calm]);
+  useEffect(() => {
+    if (marked === null) return;
+    const timer = clock.setTimeout(() => setMarked(null), MOVED_MARK_MS);
+    return () => clock.clearTimeout(timer);
+  }, [marked]);
 
   /** Marks drawn outside the canvas, placed again on each frame it draws. */
   const followers = useRef(new Set<() => void>()).current;

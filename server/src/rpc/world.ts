@@ -164,7 +164,9 @@ async function dispatchWorldRpc(rpc: BridgeRpcContext): Promise<false | void> {
         transfer = snapshotAdmission.open(ws, id);
       // Reading writes nothing: what a read witnesses is recorded in World's
       // observation stage (server/src/world/observation-writes.ts).
-      const snapshot = await snapshots.snapshot(params);
+      const snapshot = await snapshots.snapshot(params, {
+        untilSettled: true,
+      });
       await sendWorldSnapshotReply(
         id,
         snapshots.observation.reply(snapshot, base),

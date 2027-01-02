@@ -287,3 +287,73 @@ test("receipt timestamps refresh on a new source read even when native status is
   ).toEqual({ started_at: null, ended_at: ended });
   expect(JSON.stringify(next[2])).not.toContain("PRIVATE-RECEIPT-TEXT");
 });
+
+test("a moved agent's desk is read without waiting for any transcript, and keeps its turn times", async () => {
+  const pane = {
+    pane_id: "p",
+    terminal_id: "terminal",
+    workspace_id: "debug",
+    tab_id: "debug:t",
+    agent: "synthetic",
+    agent_session: {
+      source: "runtime",
+      agent: "synthetic",
+      kind: "id",
+      value: "example",
+    },
+  };
+  let turn: Promise<unknown> = Promise.resolve({
+    turn: { started_at: null, ended_at: "2026-01-01T00:00:00Z" },
+  });
+  const connection = {
+    ...tuiHost(async (method) => {
+      if (method === "workspace.list")
+        return { workspaces: [{ workspace_id: pane.workspace_id }] };
+      if (method === "tab.list")
+        return {
+          tabs: [{ tab_id: pane.tab_id, workspace_id: pane.workspace_id }],
+        };
+      if (method === "pane.list") return { panes: [{ ...pane }] };
+      if (method === "agent.list") return { agents: [] };
+      if (method === "pane.get") return { pane: { ...pane } };
+      throw new Error(`unexpected ${method}`);
+    }),
+    agentSessions: { readTurn: () => turn },
+  } as unknown as LegacyConnectionRuntime;
+  const due = new Set<() => void>();
+  const waiting = Promise.withResolvers<void>();
+  let slow = false;
+  const late: string[] = [];
+  const reader = hostReader({
+    tui: () => true,
+    activity: activity(),
+    scheduler: {
+      schedule(run) {
+        due.add(run);
+        if (slow) waiting.resolve();
+        return { cancel: () => void due.delete(run) };
+      },
+    },
+    late: (id) => late.push(id),
+  });
+  const first = await reader(lease(connection), null);
+  // The desk moves: a new pane in another room, and its transcript is slow.
+  Object.assign(pane, {
+    pane_id: "p-2",
+    workspace_id: "controls",
+    tab_id: "controls:t",
+  });
+  const gate = Promise.withResolvers<unknown>();
+  turn = gate.promise;
+  slow = true;
+  const reading = reader(lease(connection), first);
+  await waiting.promise;
+  for (const run of due) run();
+  const [moved] = ((await reading)[2] as { panes: unknown[] }).panes;
+  expect(moved).toMatchObject({
+    pane_id: "p-2",
+    workspace_id: "controls",
+    desk_receipt: { ended_at: "2026-01-01T00:00:00Z" },
+  });
+  expect(late).toEqual([]);
+});

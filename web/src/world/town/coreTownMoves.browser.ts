@@ -108,7 +108,7 @@ export async function checkCoreDesks(
   const destination = desk("core-pair")!;
   const successes = () =>
     [...host.querySelectorAll(".town-toast-ok")].filter((toast) =>
-      toast.textContent?.endsWith(" moved"),
+      / moved( to .+)?$/.test(toast.textContent ?? ""),
     );
   const drag = async (from: HTMLElement, id: number) => {
     const center = (target: HTMLElement) => {

@@ -124,8 +124,9 @@ A change in any view:
    never another connection.
 4. **Observe.** A commit to World's store is its own observation: the revision rises
    at once. For a runtime fact, the runtime's acknowledgement does not change World's
-   value. It moves the host's epoch forward and starts a fresh read; World takes the
-   value from the first read that started after the acknowledgement.
+   value. It moves the host's epoch forward and starts a fresh read of that host alone,
+   after any read still under way; World takes the value from the first read that
+   started after the acknowledgement. A slow other host never delays it.
 5. **Publish.** The new revision reaches every view in every browser, and the CLI.
 
 The command states reuse the existing `command_evidence` stages

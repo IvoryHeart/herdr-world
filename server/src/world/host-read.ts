@@ -7,6 +7,8 @@ import type { AgentActivityCache, ActivityOwner } from "./agent-activity-cache";
 import type { HostReader, RawHostSnapshot } from "./snapshot-types";
 import type { WorldHostNavigation } from "./snapshot-types";
 import { MAX_TABS } from "./snapshot-projection";
+import type { Scheduler } from "../service/clock";
+import { LateFacts } from "./late-facts";
 
 export const HOST_LIST_METHODS = [
   "workspace.list",
@@ -18,12 +20,18 @@ export type HostListMethod = (typeof HOST_LIST_METHODS)[number];
 
 const READ: OperationOptions = { timeoutMs: 5_000 };
 const LAYOUT_READS = 4;
+const RECEIPT_READS = 4;
 
 export type HostActivity = {
   cache: AgentActivityCache;
   owner: ActivityOwner;
   isCurrent(): boolean;
+  /** World's host read publishes the last activity rather than wait long. */
+  scheduler?: Scheduler;
 };
+
+/** When an agent's last turn started and ended. */
+type TurnTimes = { started_at: string | null; ended_at: string | null };
 
 /**
  * One enriched Herdr TUI list: rooms with their worktree parent, Git status
@@ -59,6 +67,7 @@ export async function readHostList(
           ? Promise.resolve(raw)
           : connection.agentSessions.enrichActivity(raw),
       activity.isCurrent,
+      activity.scheduler,
     );
   }
   if (method === "agent.list" && connection.remotePlatform !== "windows")
@@ -204,11 +213,18 @@ async function readLayouts(
 /**
  * World's host read: a Herdr TUI host is read with the enriched lists, its
  * navigation facts and split geometry; any other runtime with its lists.
+ * Turn times and session activity, read agent by agent, never hold the lists
+ * back for long (late-facts.ts).
  */
 export function hostReader<Runtime extends { operations: unknown }>(deps: {
   tui(connectionId: string): boolean;
   activity: AgentActivityCache;
+  /** Without one a read waits for every agent's facts. */
+  scheduler?: Scheduler;
+  /** Facts read after a host's read went out have changed: read it again. */
+  late?(connectionId: string): void;
 }): HostReader<Runtime> {
+  const receipts = new LateFacts<TurnTimes | null>(deps);
   return async (lease, previous) => {
     if (!deps.tui(lease.connectionId))
       return readRuntimeSnapshot(
@@ -223,6 +239,7 @@ export function hostReader<Runtime extends { operations: unknown }>(deps: {
         connection_generation: lease.generation,
       },
       isCurrent: lease.isCurrent,
+      scheduler: deps.scheduler,
     };
     // A failed sibling must settle too before another observation can start.
     const results = await Promise.allSettled(
@@ -237,45 +254,64 @@ export function hostReader<Runtime extends { operations: unknown }>(deps: {
     const receiptPanes = rows(panes!.value, "panes").map((pane) => ({
       ...pane,
     }));
-    let nextReceipt = 0;
-    const readReceipts = async () => {
-      while (nextReceipt < receiptPanes.length && lease.isCurrent()) {
-        const pane = receiptPanes[nextReceipt++]!;
-        if (!pane.agent) continue;
-        try {
-          const result = await readDeskWatch(
-            connection,
-            "receipt",
-            {
-              connection_id: lease.connectionId,
-              connection_generation: lease.generation,
-              pane_id: String(pane.pane_id),
-              session: deskSessionFingerprint(pane.agent_session),
-            },
-            lease.isCurrent,
-            true,
-          );
-          if ("result" in result) {
-            const turn = (
-              result.result as {
-                turn?: { started_at?: string; ended_at?: string };
-              }
-            )?.turn;
-            pane.desk_receipt = turn
-              ? {
-                  started_at: turn.started_at ?? null,
-                  ended_at: turn.ended_at ?? null,
-                }
-              : null;
+    // A desk moved to another tab is the same terminal and session: its turn
+    // times go with it.
+    const receiptKey = (pane: Row) =>
+      JSON.stringify([
+        pane.terminal_id,
+        pane.agent,
+        deskSessionFingerprint(pane.agent_session),
+      ]);
+    /** Undefined when this pane could not say: the last known stays. */
+    const readReceipt = async (pane: Row) => {
+      if (!lease.isCurrent()) return undefined;
+      try {
+        const result = await readDeskWatch(
+          connection,
+          "receipt",
+          {
+            connection_id: lease.connectionId,
+            connection_generation: lease.generation,
+            pane_id: String(pane.pane_id),
+            session: deskSessionFingerprint(pane.agent_session),
+          },
+          lease.isCurrent,
+          true,
+        );
+        if (!("result" in result)) return undefined;
+        const turn = (
+          result.result as {
+            turn?: { started_at?: string; ended_at?: string };
           }
-        } catch {
-          pane.desk_receipt = null;
-        }
+        )?.turn;
+        return turn
+          ? {
+              started_at: turn.started_at ?? null,
+              ended_at: turn.ended_at ?? null,
+            }
+          : null;
+      } catch {
+        return undefined;
       }
     };
-    await Promise.all(
-      Array.from({ length: Math.min(4, receiptPanes.length) }, readReceipts),
+    const agentPanes = receiptPanes.filter((pane: Row) => pane.agent);
+    // Beside the turn times, so a read takes as long as its slower half.
+    const layouts = readLayouts(
+      connection,
+      rows(workspaces!.value, "workspaces"),
+      rows(panes!.value, "panes"),
+      previous,
     );
+    const known = await receipts.read(
+      lease.connectionId,
+      lease.generation,
+      new Map(
+        agentPanes.map((pane) => [receiptKey(pane), () => readReceipt(pane)]),
+      ),
+      RECEIPT_READS,
+    );
+    for (const pane of agentPanes as Row[])
+      pane.desk_receipt = known.get(receiptKey(pane)) ?? null;
     return [
       workspaces!.value,
       tabs!.value,
@@ -283,12 +319,7 @@ export function hostReader<Runtime extends { operations: unknown }>(deps: {
       agents!.status === "fulfilled" ? agents!.value : null,
       {
         navigation: navigationOf(workspaces!.value ?? {}),
-        layouts: await readLayouts(
-          connection,
-          rows(workspaces!.value, "workspaces"),
-          rows(panes!.value, "panes"),
-          previous,
-        ),
+        layouts: await layouts,
       },
     ];
   };
