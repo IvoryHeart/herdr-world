@@ -29,6 +29,7 @@ import {
 import type { ForegroundGroupReader } from "./process-group";
 import type { CoreMirror, CoreMirrorTerminal } from "./mirror";
 import { coreSpawnedBy, coreSummaryOf } from "./labels";
+import { withCoreTaskRunTokens } from "../../../shared/worldTaskRuns";
 import { coreRecipientToken } from "./recipient";
 import { coreOccupantFingerprint, coreProgramPrint } from "./occupant";
 import type {
@@ -750,6 +751,9 @@ export function coreTopology(
     // the evidence a saved turn is taken over by (#1756).
     const program = coreId ? coreProgramPrint(coreId, record) : null;
     if (program) pane.core_program = program;
+    // A project task World ran here: its labels as Herdr task tokens.
+    const taskTokens = withCoreTaskRunTokens(pane.tokens, record.labels);
+    if (taskTokens) pane.tokens = taskTokens;
     panes.push(pane);
     if (!harness) continue;
     pane.agent = harness;

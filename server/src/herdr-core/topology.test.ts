@@ -876,6 +876,32 @@ describe("rooms are Herdr's shared app layout", () => {
     expect(topology.panes[2]).not.toHaveProperty("turn");
   });
 
+  test("a project task's run labels read as its terminal's run tokens", () => {
+    const rows = coreTopology(
+      [
+        record({
+          address: "t1",
+          labels: {
+            "herdr-world.task-name": "test",
+            "herdr-world.task-from": "package.json",
+            "herdr-world.task-exit": "1",
+            "herdr-world.task-secs": "4",
+          },
+        }),
+        record({ address: "t2" }),
+      ],
+      "box",
+    );
+    expect(rows.panes[0]?.tokens).toEqual({
+      world_task: "test",
+      world_task_from: "package.json",
+      world_task_exit: "1",
+      world_task_secs: "4",
+    });
+    expect(rows.panes[0]).not.toHaveProperty("agent");
+    expect(rows.panes[1]?.tokens).toBeUndefined();
+  });
+
   test("seen and favourite come from the shared labels", () => {
     const rows = coreTopology(
       [

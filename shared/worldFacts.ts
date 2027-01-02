@@ -4,6 +4,7 @@ import type { WorldAgentStatus } from "./agentStatus";
 import { withoutTitleSpinner } from "./titleActivity";
 import { sha256 } from "./worldDigest";
 import { boundedCodePointPrefix, boundedOptionalText } from "./worldNames";
+import { type WorldTaskRun, taskRunOf } from "./worldTaskRuns";
 
 /**
  * The facts every view shows of a room, a terminal and a host (openspec
@@ -34,6 +35,8 @@ export type WorldLeafFacts = {
   state_labels?: Partial<Record<WorldAgentStatus, string>>;
   /** A herdr-core terminal's address, which World's Inspector watches. */
   watch_address?: string;
+  /** The project task World ran in it and how it ended (shared/worldTaskRuns.ts). */
+  task_run?: WorldTaskRun;
 };
 
 export type WorldActionCapabilities = {
@@ -270,8 +273,9 @@ export function leafFacts(
     typeof pane.pane_id === "string" && isLocalCoreAddress(pane.pane_id)
       ? pane.pane_id
       : undefined;
+  const task_run = taskRunOf(pane.tokens);
   if (typeof pane.agent !== "string" || !pane.agent.trim())
-    return defined({ kind: "terminal", title: name, watch_address });
+    return defined({ kind: "terminal", title: name, watch_address, task_run });
   const metadata = agentListRecord(agents as Row[], pane as never);
   const agent_label = agentLabelOf(pane, metadata);
   const session = admittedSession(pane, metadata);
@@ -299,6 +303,7 @@ export function leafFacts(
     last_activity_at: activity ?? undefined,
     state_labels: stateLabels(pane.state_labels ?? metadata?.state_labels),
     watch_address,
+    task_run,
   });
 }
 

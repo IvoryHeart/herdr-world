@@ -157,6 +157,91 @@ test("a stale, offline or regenerated host has no finished agents", () => {
     );
 });
 
+test("a failed task run World started is finished, never needs you, and leaves when it runs again", () => {
+  const failed = {
+    pane_id: "w1:p9",
+    terminal_id: "terminal-w1:p9",
+    status: "unknown",
+    facts: {
+      task_run: {
+        name: "test",
+        from: "package.json",
+        state: "failed",
+        exit_code: 1,
+        started_at: 100,
+        seconds: 2,
+      },
+    },
+  };
+  const alpha = host([failed]);
+  expect(worldFinished([alpha], [], none, NOW).entries).toEqual([
+    { connection_id: "alpha", pane_id: "w1:p9", at: 2100, task: true },
+  ]);
+  const again = {
+    ...failed,
+    facts: {
+      task_run: { name: "test", from: "package.json", state: "running" },
+    },
+  };
+  expect(worldFinished([host([again])], [], none, NOW).entries).toEqual([]);
+  // A host World lost contact with publishes no finished run.
+  expect(
+    worldFinished(
+      [host([failed], { stale: true, actionable: false })],
+      [],
+      none,
+      NOW,
+    ).entries,
+  ).toEqual([]);
+});
+
+test("an agent in a terminal whose task failed earlier has its own finishes, and the old run none", () => {
+  const run = {
+    name: "test",
+    from: "package.json",
+    state: "failed",
+    exit_code: 1,
+    started_at: 100,
+    seconds: 2,
+  };
+  const agent = (status: string) =>
+    agentPane("w1:p9", status, {
+      facts: { session_fingerprint: PRINT, task_run: run },
+    });
+  const at = (
+    status: string,
+    seen: { at: number; stop: string; reviewed: boolean } | null,
+  ) => worldFinished([host([agent(status)])], [], () => seen, NOW);
+  const seen = { at: 900, stop: "seen:p9", reviewed: false };
+
+  const done = at("idle", seen);
+  expect(done.entries).toEqual([
+    {
+      connection_id: "alpha",
+      pane_id: "w1:p9",
+      at: 900,
+      review: {
+        ...finishedIdentity(host([agent("idle")]), agent("idle"))!,
+        stop: "seen:p9",
+      },
+    },
+  ]);
+  expect(worldReception(undefined, done)).toMatchObject([
+    { kind: "done", connection_id: "alpha", pane_id: "w1:p9" },
+  ]);
+
+  // Working, reviewed, or idle with no finish seen: nothing waits, so
+  // reception does not show it for the old run.
+  for (const left of [
+    at("working", null),
+    at("idle", { ...seen, reviewed: true }),
+    at("idle", null),
+  ]) {
+    expect(left.entries).toEqual([]);
+    expect(worldReception(undefined, left)).toEqual([]);
+  }
+});
+
 test("a finished, unreviewed idle agent is published done, in its row and counts (#1928)", () => {
   const counts = (idle: number, done: number) => ({
     working: 1,

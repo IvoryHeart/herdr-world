@@ -21,6 +21,7 @@ import {
   Cpu,
   DoorOpen,
   Landmark,
+  Play,
   Server,
   SquareTerminal,
 } from "lucide-react";
@@ -49,6 +50,8 @@ import {
   type WorldObjectNode,
 } from "./worldObject";
 import { worldSearchResults, type WorldSearchResult } from "./worldSearch";
+import { spaceRoomActionCapabilities } from "./officeRoomActions";
+import { openProjectTasks, taskRoomOf } from "./ProjectTasks";
 import { WORLD_VIEW_DESTINATIONS } from "./WorldMobileNav";
 import type { WorldView } from "./worldViewRouting";
 
@@ -457,12 +460,14 @@ export function worldFindGroup(
   handlers: WorldFindHandlers,
   from = 0,
 ): ActionGroupDefinition | null {
+  const tasks = from === 0 ? worldTaskActions(world, search) : [];
   const extra = handlers.extra?.(search) ?? [];
   // A stable sort keeps the view's own results first within a rank.
   const results = [...extra, ...worldSearchResults(world, search)].sort(
     (a, b) => a.rank - b.rank,
   );
-  if (!results.length) return null;
+  if (!results.length)
+    return tasks.length ? { heading: "In World", actions: tasks } : null;
   const isCore = (connectionId: string) =>
     world.hosts.find((host) => host.connectionId === connectionId)?.connection
       .runtime === "herdr-core";
@@ -481,9 +486,51 @@ export function worldFindGroup(
     );
   return {
     heading: "In World",
-    actions,
+    actions: [...tasks, ...actions],
     page: { from: start, size: WORLD_COMMAND_FINDS, total: results.length },
   };
+}
+
+/**
+ * "run test", "run build", "tasks": a row per room World can start a
+ * terminal in, opening that room's project tasks (ProjectTasks.tsx). Nothing
+ * runs until the task's own Run is pressed there.
+ */
+function worldTaskActions(
+  world: WorldObject,
+  search: string,
+): ActionDefinition[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.some((word) => word === "run" || word.startsWith("task")))
+    return [];
+  const named = words.filter((word) => word !== "run" && !/^task/.test(word));
+  const rooms = world.spaces.filter(
+    (space) => spaceRoomActionCapabilities(space).createSeat,
+  );
+  // A word that names a room ("run test api") narrows the rows to it.
+  const naming = rooms.filter((space) =>
+    named.some((word) =>
+      space.label /* world-read-allow runtime_label: a World space's label is its published name */
+        .toLowerCase()
+        .includes(word),
+    ),
+  );
+  return (naming.length ? naming : rooms)
+    .slice(0, WORLD_COMMAND_FINDS)
+    .map((space) => ({
+      key: `world-task-${space.id}`,
+      icon: <Play size={15} />,
+      title: `Run a task in ${space.label}`,
+      detail: space.hostLabel,
+      keywords: ["run", "task", "test", "build", "script", ...named],
+      score: 1,
+      run: () =>
+        openProjectTasks(taskRoomOf(space), {
+          prefer: named.filter(
+            (word) => !space.label.toLowerCase().includes(word),
+          ),
+        }),
+    }));
 }
 
 /** Going to each view but the current one. */

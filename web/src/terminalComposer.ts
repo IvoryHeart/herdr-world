@@ -170,6 +170,11 @@ export function appendToPaneComposerDraft(
     connectionGeneration,
     pane.pane_id,
   );
+  appendTerminalComposerDraft(key, text);
+}
+
+/** Puts text at the end of a draft, after a blank line. */
+export function appendTerminalComposerDraft(key: string, text: string): void {
   const draft = readTerminalComposerDraft(key).trimEnd();
   writeTerminalComposerDraft(key, draft ? `${draft}\n\n${text}` : text);
 }

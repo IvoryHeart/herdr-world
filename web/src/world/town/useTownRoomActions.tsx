@@ -26,6 +26,7 @@ import {
   RoomRenameCloseDialogs,
 } from "../roomRenameClose";
 import { openCoreWorktrees } from "../CoreWorktrees";
+import { openProjectTasks } from "../ProjectTasks";
 import type { WorldObject } from "../worldObject";
 import type { TownRoomActions } from "./TownCanvas";
 
@@ -309,6 +310,23 @@ export function useTownRoomActions({
         workspaceId: room.workspaceRef.nativeId,
         label: room.displayLabel,
         linked: capabilities.linkedWorktree === true,
+      });
+    },
+    canRunTasks: (roomKey) => {
+      const room = roomForKey(roomKey);
+      return Boolean(
+        room && officeRoomActionCapabilities(world, room).createSeat,
+      );
+    },
+    onRunTasks: (roomKey) => {
+      const room = roomForKey(roomKey);
+      if (!room || !officeRoomActionCapabilities(world, room).createSeat)
+        return;
+      openProjectTasks({
+        connectionId: room.workspaceRef.connectionId,
+        generation: room.observedGeneration,
+        workspaceId: room.workspaceRef.nativeId,
+        name: room.displayLabel,
       });
     },
     canCloseRoom: (roomKey) => canManageRoom(roomKey, "close"),

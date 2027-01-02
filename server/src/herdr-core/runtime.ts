@@ -2,6 +2,7 @@ import type { CoreKeysResult, CoreSendResult } from "./delivery-params";
 import { coreOccupantFingerprint } from "./occupant";
 import { keepCoreLaunchFile } from "./launch-file";
 import { foregroundInputRefusal } from "../adapters/agent-input";
+import { checkInput, inspectInput, typeShellLine } from "./input-check";
 import type {
   ConnectionRuntime,
   ConnectionRuntimeContext,
@@ -204,6 +205,19 @@ export type CoreConnectionRuntime = ConnectionRuntime & {
     timeoutMs?: number,
     authorized?: () => boolean,
   ): Promise<{ status: string | null; turn: number; started: boolean | null }>;
+  /**
+   * Types one line into a terminal whose own shell is in front and that
+   * `ready` accepts, both by core's record right before the write: false, and
+   * nothing typed, otherwise.
+   * For World's own project tasks; agent text goes through `send`, which
+   * refuses a shell.
+   */
+  typeInShell(
+    fence: CoreFence,
+    line: string,
+    ready: (record: CoreTerminalRecord) => boolean,
+    options: { cancel: AbortSignal; timeoutMs?: number },
+  ): Promise<boolean>;
   label(fence: CoreFence, labels: Record<string, string>): Promise<void>;
   /**
    * Watches the fenced terminal as an observer on this connection, with its
@@ -771,20 +785,6 @@ export function createCoreConnectionRuntime(
     terminal: (address: string) => mirror.terminal(address),
     occupancy: (address: string) => mirror.occupancy(address),
   };
-  const inspectInput = async (current: CoreClient, address: string) => {
-    try {
-      return await current.getTerminal(address);
-    } catch (error) {
-      throw new Error(
-        "agent_input_unavailable: The terminal could not be checked. Try again shortly. Nothing was sent.",
-        { cause: error },
-      );
-    }
-  };
-  const checkInput = (record: CoreTerminalRecord) => {
-    const reason = foregroundInputRefusal(record.foreground);
-    if (reason) throw new Error(`agent_not_ready: ${reason}`);
-  };
   const self: CoreConnectionRuntime = {
     identity,
     runtime: "herdr-core",
@@ -953,6 +953,13 @@ export function createCoreConnectionRuntime(
         stopWatching();
       }
     },
+    typeInShell: (fence, line, ready, options) =>
+      write(
+        fence,
+        true,
+        (current) => typeShellLine(current, fence, line, ready, options),
+        false,
+      ),
     label: (fence, labels) =>
       write(fence, true, async (current) => {
         await current.label(fence.occupant!.address, labels);

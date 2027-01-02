@@ -1,0 +1,100 @@
+.project-tasks-list {
+  display: grid;
+  gap: 6px;
+  max-height: 48vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.project-tasks-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.project-tasks-entry {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-tasks-entry b,
+.project-tasks-entry small,
+.project-tasks-entry code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-tasks-entry small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-tasks-entry code {
+  font-size: 12px;
+}
+
+.project-tasks-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.project-tasks-error {
+  color: var(--danger, #c0392b);
+}
+
+.task-run-badge {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task-run-badge[data-state="running"] {
+  color: var(--accent, #2f7de1);
+}
+
+.task-run-badge[data-state="passed"] {
+  color: var(--success, #2e8b57);
+}
+
+.task-run-badge[data-state="failed"] {
+  color: var(--danger, #c0392b);
+}
+
+.task-run-popover {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.task-run-popover p {
+  margin: 0;
+}
+
+.task-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desk-task-run {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

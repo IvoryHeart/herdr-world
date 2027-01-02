@@ -9,6 +9,7 @@ import {
   Loader2,
   PanelRightClose,
   PanelRightOpen,
+  Play,
   Server,
   Square,
   SquareTerminal,
@@ -51,6 +52,8 @@ import {
   Refusal,
 } from "./codeFailures";
 import { useBarClearOfDock } from "./codeBarDock";
+import { spaceRoomActionCapabilities } from "../officeRoomActions";
+import { openProjectTasks, taskRoomOf } from "../ProjectTasks";
 import "./CodeView.css";
 
 export { IdeIntegrationsSettings } from "./IdeIntegrationsSettings";
@@ -161,6 +164,11 @@ export default function CodeView({
   // Known only when the service lists this computer's connections.
   const remote =
     project !== null && local.size > 0 && !local.has(project.connectionId);
+  // The project's room that can start a terminal runs its tasks.
+  const taskSpace =
+    project?.spaces.find(
+      (space) => spaceRoomActionCapabilities(space).createSeat,
+    ) ?? null;
   const [railOpen, setRailOpen] = useState(readRailOpen);
   const railId = useId();
   const [refusals, setRefusals] = useState<Record<string, ProjectRefusal>>({});
@@ -375,6 +383,17 @@ export default function CodeView({
           </span>
         ) : null}
         <span className="code-view-bar-spacer" />
+        {taskSpace ? (
+          <button
+            type="button"
+            className="code-view-bar-action"
+            title="Run a project task: test, build…"
+            onClick={() => openProjectTasks(taskRoomOf(taskSpace))}
+          >
+            <Play size={13} aria-hidden />
+            <span>Tasks</span>
+          </button>
+        ) : null}
         {enabledProviders.length > 1 ? (
           <label className="code-view-provider">
             <span className="world-sr-only">IDE</span>

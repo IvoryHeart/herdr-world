@@ -23,6 +23,7 @@ import type {
   WorldAppearance,
 } from "../../../shared/worldAppearance";
 import type { WorldLeafFacts } from "../../../shared/worldFacts";
+import { taskRunText } from "../../../shared/worldTaskRuns";
 import type { WorldSnapshotResult } from "./snapshot";
 import { worldReception } from "../../../shared/worldFinished";
 import {
@@ -211,6 +212,11 @@ export function worldLs(snapshot: WorldSnapshotResult) {
                     : undefined,
                 ),
                 status: publishedStatus(pane.status, connection.stale),
+                // Its project task run, in the words every view shows.
+                ...taskRunField(
+                  pane.facts as WorldLeafFacts | undefined,
+                  connection.stale === true,
+                ),
                 ...(needed.has(
                   JSON.stringify([connection.connection_id, pane.pane_id]),
                 )
@@ -383,6 +389,12 @@ function leafFields(facts: WorldLeafFacts | undefined) {
     title: facts.title,
     ...(facts.task_summary ? { task_summary: facts.task_summary } : {}),
   };
+}
+
+/** A terminal's task run (openspec project-tasks); unknown once stale. */
+function taskRunField(facts: WorldLeafFacts | undefined, stale: boolean) {
+  const run = facts?.task_run;
+  return run ? { task_run: taskRunText(run, stale ? "lost" : "ready") } : {};
 }
 
 /** A room's or tab's chosen colour, or the one a spawned tab inherits. */
