@@ -142,6 +142,29 @@ by secret, in the vault's status and the log.
 - **THEN** World starts, leaves the file in place, and the Vault tab and the
   log name the secret it couldn't move
 
+### Requirement: Only the owning World service moves older secret files
+
+Only the World service that owns the data folder, once it holds the folder's
+lock, SHALL move an older secret file into the vault. The CLI SHALL only read
+an older file (it wins while it is there, otherwise the vault) and SHALL NOT
+move, remove, narrow or rewrite it, or make a vault to read it; `herdr-world
+auth rotate` SHALL replace an older `auth-token` in place.
+
+#### Scenario: This release's CLI on a folder an older World still runs on
+
+- **WHEN** this release's CLI (`auth show`, `url`, `vault show`, agents'
+  commands) reads a data folder with a plain `session-secret.json`,
+  `auth-token`, `source-secrets.json` and `web-push.json`
+- **THEN** its token matches the older World's, every file is unchanged, and
+  no vault file is made
+
+#### Scenario: Rotating beside an older World
+
+- **WHEN** `herdr-world auth rotate` runs on a data folder with a plain
+  `auth-token`
+- **THEN** the new recovery key is in that `auth-token` file and no vault file
+  is made
+
 ### Requirement: Rollback stops before a release without the vault
 
 `herdr-world rollback` SHALL ask the previous executable whether it reads

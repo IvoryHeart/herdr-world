@@ -15,6 +15,10 @@ import {
   readWorldCliToken,
   worldCliToken,
 } from "../config/session-secret";
+import {
+  folderSnapshot,
+  writeLegacyVaultFixture,
+} from "../../../scripts/vault-legacy.fixture";
 import { EXIT_FAILURE, EXIT_OK } from "./command";
 import { runCli } from "./index";
 import { createTestCli, type TestCli } from "./test-context";
@@ -73,9 +77,13 @@ describe("herdr-world auth", () => {
     cli.writeConfig("HOST=127.0.0.1\n");
     writeFileSync(tokenPath(cli), `${TOKEN}\n`);
     expect(await runCli(["auth", "rotate"], cli.context)).toBe(EXIT_OK);
-    // The older token file moved into the vault with the rotation.
-    expect(existsSync(tokenPath(cli))).toBe(false);
+    // An older token file is replaced where World reads it, never moved:
+    // only World's own start moves it into the vault.
     const rotated = findAuthToken(tokenPath(cli))!;
+    expect(readFileSync(tokenPath(cli), "utf8")).toBe(`${rotated}\n`);
+    expect(
+      existsSync(join(cli.home, ".config", "herdr-world", "vault.json")),
+    ).toBe(false);
     expect(rotated).toMatch(/^[a-f0-9]{64}$/);
     expect(rotated).not.toBe(TOKEN);
     expect(cli.output.join("\n")).not.toContain(TOKEN);
@@ -109,6 +117,37 @@ describe("herdr-world auth", () => {
     expect(
       existsSync(join(cli.home, ".config", "herdr-world", "vault.json")),
     ).toBe(false);
+  });
+
+  test("commands only read an older release's data folder", async () => {
+    // A World of an older release may still run on it, reading these files.
+    cli = createTestCli();
+    const own = join(cli.home, "older-data");
+    const { authToken, sessionSecret } = writeLegacyVaultFixture(own);
+    cli.writeConfig(`HOST=127.0.0.1\nHERDR_WORLD_DATA_DIR=${own}\n`);
+    const before = folderSnapshot(own);
+    expect(
+      await runCli(["auth", "show", "--json", "--reveal"], cli.context),
+    ).toBe(EXIT_OK);
+    expect(JSON.parse(cli.output.join("\n"))).toMatchObject({
+      token: authToken,
+      session_secret_exists: true,
+    });
+    cli.output.length = 0;
+    expect(await runCli(["url"], cli.context)).toBe(EXIT_OK);
+    expect(cli.output.join("\n")).toContain(`?token=${authToken}`);
+    cli.output.length = 0;
+    expect(await runCli(["vault", "show", "--json"], cli.context)).toBe(
+      EXIT_OK,
+    );
+    expect(JSON.stringify(JSON.parse(cli.output.join("\n")))).not.toContain(
+      authToken,
+    );
+    expect(readWorldCliToken(join(own, "session-secret.json"))).toBe(
+      worldCliToken(sessionSecret),
+    );
+    // Nothing moved, removed or narrowed, and no vault made.
+    expect(folderSnapshot(own)).toEqual(before);
   });
 
   test("rotate refuses services that use a fixed password", async () => {
@@ -210,7 +249,9 @@ describe("herdr-world auth", () => {
       await runCli(["auth", "revoke-sessions", "--no-restart"], cli.context),
     ).toBe(EXIT_OK);
     expect(await runCli(["auth", "rotate"], cli.context)).toBe(EXIT_OK);
-    expect(existsSync(tokenPath(cli))).toBe(false);
-    expect(findAuthToken(tokenPath(cli))).toMatch(/^[a-f0-9]{64}$/);
+    // Repaired where it is; only World's start moves it into the vault.
+    const rotated = findAuthToken(tokenPath(cli));
+    expect(rotated).toMatch(/^[a-f0-9]{64}$/);
+    expect(readFileSync(tokenPath(cli), "utf8")).toBe(`${rotated}\n`);
   });
 });

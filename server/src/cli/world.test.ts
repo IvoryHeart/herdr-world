@@ -6,7 +6,12 @@ import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import {
+  folderSnapshot,
+  writeLegacyVaultFixture,
+} from "../../../scripts/vault-legacy.fixture";
+import {
   loadOrCreateSessionSecret,
+  readWorldCliToken,
   worldCliToken,
 } from "../config/session-secret";
 import {
@@ -905,6 +910,44 @@ describe("endpoint diagnostics", () => {
       } finally {
         await new Promise((resolve) => refusing.close(resolve));
       }
+    } finally {
+      server.stop(true);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("an older release's data folder", () => {
+  test("the CLI signs with its plain session key and leaves the folder exactly as it was", async () => {
+    // A World of an older release still runs on this folder: it signs with
+    // session-secret.json and answers its own CLI from it.
+    const home = mkdtempSync(join(tmpdir(), "world-cli-older-"));
+    const data = join(home, "data");
+    const { sessionSecret } = writeLegacyVaultFixture(data);
+    const before = folderSnapshot(data);
+    const seen: string[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request) => {
+        seen.push(request.headers.get("authorization") ?? "");
+        return Response.json({ ok: true, result: { id: "fixture" } });
+      },
+    });
+    try {
+      const { context: ctx } = context();
+      ctx.runtime.homeDir = home;
+      ctx.runtime.env = {
+        HERDR_WORLD_URL: `http://127.0.0.1:${server.port}`,
+        HERDR_WORLD_DATA_DIR: data,
+      };
+      expect((await httpTransport(ctx)("whoami", {})).ok).toBe(true);
+      expect(seen).toEqual([`Bearer ${worldCliToken(sessionSecret)}`]);
+      expect(readWorldCliToken(join(data, "session-secret.json"))).toBe(
+        worldCliToken(sessionSecret),
+      );
+      // Nothing moved, removed or narrowed, and no vault made.
+      expect(folderSnapshot(data)).toEqual(before);
     } finally {
       server.stop(true);
       rmSync(home, { recursive: true, force: true });

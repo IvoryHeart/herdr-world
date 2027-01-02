@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -8,7 +9,11 @@ import {
   VaultUnreadableError,
   worldVault,
 } from "../vault/vault";
-import { defaultDataFile, assertSafeDataPath } from "./data-paths";
+import {
+  defaultDataFile,
+  assertSafeDataPath,
+  replaceDataFile,
+} from "./data-paths";
 
 const AUTH_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 export const MIN_PASSWORD_LENGTH = 8;
@@ -64,7 +69,10 @@ export function authTokenVaultPath(path: string): string {
 /**
  * The sign-in recovery key lives in World's vault (vault/vault.ts), in the
  * data folder of `path`; `path` names the `auth-token` file an older release
- * kept it in, which is read, moved in once and removed.
+ * kept it in, which is read first while it is there. Only the World service
+ * that owns the data folder moves it in and removes it, once it holds the
+ * folder's lock (`moveIntoVault` in sources/secrets.ts): a World of an older
+ * release may still be running on that folder and reading the file.
  */
 function tokenVault(path: string): Vault {
   return worldVault(dirname(path), {
@@ -104,26 +112,39 @@ export function findAuthToken(path: string): string | undefined {
   return undefined;
 }
 
-/** The recovery key, moved into the vault, or a new one. */
+/**
+ * The recovery key, or a new one kept in the vault. An older file is read
+ * where it is, never moved: World moves it once it owns the folder.
+ */
 export function loadOrCreateAuthToken(path = defaultAuthTokenPath()): string {
   assertSafeDataPath(path);
-  const vault = tokenVault(path);
-  const old = legacyAuthToken(path).read();
-  if (old) {
-    // Kept in the old file until the vault gives it back.
-    vault.migrate();
-    return old;
-  }
   const token = findAuthToken(path);
   if (token) return token;
   const fresh = randomBytes(32).toString("hex");
-  vault.set("login.token", fresh);
+  tokenVault(path).set("login.token", fresh);
   return assertToken(findAuthToken(path) ?? "");
 }
 
-/** Replace the generated token; running servers keep the old one until restart. */
+function pathTaken(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+/**
+ * Replace the generated token; running servers keep the old one until
+ * restart. While an older file is still there (World of this release hasn't
+ * moved it in yet, or an older World still runs on the folder), the new key
+ * replaces it in place, where that World reads it; it is never moved here.
+ */
 export function rotateAuthToken(path = defaultAuthTokenPath()): string {
   assertSafeDataPath(path);
-  tokenVault(path).set("login.token", randomBytes(32).toString("hex"));
+  const fresh = randomBytes(32).toString("hex");
+  if (pathTaken(path)) replaceDataFile(path, `${fresh}\n`);
+  else tokenVault(path).set("login.token", fresh);
   return assertToken(findAuthToken(path) ?? "");
 }

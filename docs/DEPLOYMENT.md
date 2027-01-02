@@ -1116,7 +1116,9 @@ key in an older `web-push.json` into the vault, removing each one (or, for
 `web-push.json`, its private key) only after the vault returns its value; while the keychain is locked it keeps
 reading the older integration and push files and moves them later. The log and
 the Vault tab name what moved, and any older file World couldn't read (damaged,
-or a link), which stays in place unused.
+or a link), which stays in place unused. Only the World service moves them; the
+CLI of this release only reads them, so it works beside a World of an older
+release still running on the same folder and leaves its files as they are.
 
 If World can't open its vault (a damaged `vault.json`, or its key is missing or
 different: a restored or synced folder without `vault.key`, a new or reset

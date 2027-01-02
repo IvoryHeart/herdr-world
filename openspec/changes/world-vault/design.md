@@ -107,6 +107,16 @@ can't read (damaged, a link) is left in place and listed by secret name in
 status `notMoved` (fixed labels; a parse error could quote the file); status
 `moved` lists what this process moved. The service logs both once at start.
 
+Only the service that owns the data folder migrates, after it takes the
+folder's lock: the session key at its listener start, the Jira token and
+recovery key when its sources start (`moveIntoVault`), the Web Push key when
+Web Push starts. The service's configuration reads the recovery key before
+the lock without moving it. The CLI may be reading the folder of a World of an
+older release, which keeps signing with `session-secret.json` and answers its
+own CLI from the older files, so the CLI only reads them (no move, removal,
+mode repair or new vault); `auth rotate` writes an older `auth-token` in place
+and `auth revoke-sessions` removes an older session key, as those releases did.
+
 ## Rollback
 
 Releases before the vault can't read it. Every executable with the vault

@@ -326,6 +326,27 @@ describe("session signing secret", () => {
     expect(existsSync(path)).toBeFalse();
   });
 
+  test("the CLI reads an older plain file where it is; only a listener's start moves it", () => {
+    // A World of an older release still runs on this folder and signs with
+    // the file's key; its own CLI reads the file too.
+    const path = sessionPath();
+    const contents = writeLegacy(path);
+    const legacy = JSON.parse(contents);
+    if (process.platform !== "win32") chmodSync(path, 0o640);
+    const before = statSync(path);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+    expect(readFileSync(path, "utf8")).toBe(contents);
+    expect(statSync(path).mode).toBe(before.mode);
+    expect(statSync(path).ctimeMs).toBe(before.ctimeMs);
+    expect(files(path)).toEqual(["session-secret.json"]);
+
+    // This release's World starts on the folder: the same key, in the vault.
+    expect(loadOrCreateSessionSecret([password], path)).toBe(legacy.secret);
+    expect(files(path)).toEqual(VAULT_FILES);
+    expect(readWorldCliToken(path)).toBe(worldCliToken(legacy.secret));
+  });
+
   test("keeps a stand-in for the CLI while World can't open its vault; the vault's key wins again", () => {
     const first = sessionPath();
     const original = loadOrCreateSessionSecret([password], first);

@@ -119,16 +119,26 @@ describe("generated authentication token", () => {
     expect(findAuthToken(tempAuthTokenPath())).toBeUndefined();
   });
 
-  test("moves an older token file into the vault without changing it", () => {
+  test("reads an older token file as it is; only World's start moves it in", () => {
     if (process.platform === "win32") return;
     const path = tempAuthTokenPath();
     const token = "a".repeat(64);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `${token}\n`);
     chmodSync(path, 0o644);
+    const before = statSync(path);
 
+    // The CLI and the service's setup read it where it is: a World of an
+    // older release may still run on this folder.
     expect(findAuthToken(path)).toBe(token);
     expect(loadOrCreateAuthToken(path)).toBe(token);
+    expect(readFileSync(path, "utf8")).toBe(`${token}\n`);
+    expect(statSync(path).mode).toBe(before.mode);
+    expect(statSync(path).ctimeMs).toBe(before.ctimeMs);
+    expect(existsSync(authTokenVaultPath(path))).toBe(false);
+
+    // World's start, once it holds the folder (moveIntoVault).
+    expect(worldVault(dirname(path)).migrate()).toEqual(["login.token"]);
     expect(existsSync(path)).toBe(false);
     expect(findAuthToken(path)).toBe(token);
     expect(loadOrCreateAuthToken(path)).toBe(token);
@@ -142,6 +152,8 @@ describe("generated authentication token", () => {
 
     expect(findAuthToken(path)).toBe(token);
     expect(loadOrCreateAuthToken(path)).toBe(token);
+    expect(existsSync(path)).toBe(true);
+    worldVault(dirname(path)).migrate();
     expect(existsSync(path)).toBe(false);
     expect(findAuthToken(path)).toBe(token);
   });
@@ -185,13 +197,15 @@ describe("rotateAuthToken", () => {
     );
   });
 
-  test("replaces an older token file and removes it", () => {
+  test("replaces an older token file in place, never moving it", () => {
     const path = tempAuthTokenPath();
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, `${"d".repeat(64)}\n`, { mode: 0o600 });
     const rotated = rotateAuthToken(path);
     expect(rotated).not.toBe("d".repeat(64));
-    expect(existsSync(path)).toBe(false);
+    // Where a World of an older release reads it; no vault is made.
+    expect(readFileSync(path, "utf8")).toBe(`${rotated}\n`);
+    expect(existsSync(authTokenVaultPath(path))).toBe(false);
     expect(findAuthToken(path)).toBe(rotated);
   });
 

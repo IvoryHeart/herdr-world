@@ -76,7 +76,12 @@ import { lockVault } from "./vault-lock";
  * `session-secret.json` and the Web Push private key in `web-push.json`.
  * Moving a secret in removes it from its old file, so an old value still
  * present was written later, by an older release, and wins: it is read
- * until it is moved in again.
+ * until it is moved in again. Only the World service that owns the data
+ * folder moves them (`migrate`), once it holds the folder's lock: a World
+ * of an older release may still be running there, signing with those
+ * files and answering its own CLI from them. The CLI of this release only
+ * reads: the old file while it is there, otherwise the vault; it never
+ * moves, removes or narrows an old file, and makes no vault to read one.
  */
 
 /**
@@ -268,7 +273,16 @@ function unattended(stored: string): boolean {
   );
 }
 
-function readPrivate(path: string, maxBytes: number): string | undefined {
+/**
+ * An owner-only file's text, if it is there. `repair`: narrow a readable
+ * file back to owner-only; an older release's file is only read, never
+ * changed, since a World of that release may still be running on it.
+ */
+function readPrivate(
+  path: string,
+  maxBytes: number,
+  repair = true,
+): string | undefined {
   assertSafeDataPath(path);
   let fd: number;
   try {
@@ -286,7 +300,7 @@ function readPrivate(path: string, maxBytes: number): string | undefined {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > maxBytes)
       throw new Error(`Invalid World vault file: ${basename(path)}`);
-    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0)
+    if (repair && process.platform !== "win32" && (stat.mode & 0o077) !== 0)
       fchmodSync(fd, 0o600);
     return readFileSync(fd, "utf8");
   } finally {
@@ -879,7 +893,7 @@ export function worldVault(
 function legacySourceSecrets(path: string): LegacySecret {
   return {
     read() {
-      const text = readPrivate(path, 8 * 1024);
+      const text = readPrivate(path, 8 * 1024, false);
       if (text === undefined) return undefined;
       const state = JSON.parse(text) as Record<string, unknown> | null;
       const secrets = state?.secrets as Record<string, unknown> | undefined;
@@ -896,7 +910,7 @@ const AUTH_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 export function legacyAuthToken(path: string): LegacySecret {
   return {
     read() {
-      const token = readPrivate(path, 1024)?.trim();
+      const token = readPrivate(path, 1024, false)?.trim();
       if (token === undefined) return undefined;
       if (!AUTH_TOKEN_PATTERN.test(token))
         throw new Error(`invalid generated auth token in ${basename(path)}`);
