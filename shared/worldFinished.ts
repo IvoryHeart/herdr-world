@@ -17,6 +17,7 @@
  * The entries are oldest finish first. A stale or offline host has none:
  * World cannot tell what its agents do now (shared/agentStatus.ts).
  */
+import type { WorldAgentStatus } from "./agentStatus";
 import {
   DESK_IDLE_WINDOW_MS,
   deskKey,
@@ -137,6 +138,91 @@ export function worldFinished(
   }
   entries.sort((left, right) => (left.at ?? 0) - (right.at ?? 0));
   return { entries };
+}
+
+type StatusCounts = Record<WorldAgentStatus, number>;
+type FinishedConnection = {
+  connection_id: string;
+  snapshot?: {
+    panes: Record<string, unknown>[];
+    coverage?: {
+      status: StatusCounts;
+      by_workspace?: { workspace_id: string; status: StatusCounts }[];
+    };
+  } | null;
+};
+
+/**
+ * A finished, unreviewed agent's published status is `done` (#1928), on
+ * both runtimes: Herdr TUI reports a finished turn as done, but herdr-core
+ * (and Herdr once a turn is seen) reports idle, and the finish is then only
+ * in `finished`. The service applies this once to the reply's connections,
+ * rows and status counts alike, so Town, Desk, Board, Spaces and
+ * `herdr-world ls` read one state; reviewing the finish makes it idle
+ * again. The rows and counts are copies.
+ */
+export function withFinishedStatuses<Connection extends FinishedConnection>(
+  connections: readonly Connection[],
+  finished: WorldFinished | undefined,
+): Connection[] {
+  const panes = new Map<string, Set<string>>();
+  for (const entry of finished?.entries ?? [])
+    panes.set(
+      entry.connection_id,
+      (panes.get(entry.connection_id) ?? new Set()).add(entry.pane_id),
+    );
+  return connections.map((connection) => {
+    const done = panes.get(connection.connection_id);
+    const snapshot = connection.snapshot;
+    if (!done || !snapshot) return connection;
+    const moved = new Map<string, number>();
+    let total = 0;
+    const rows = snapshot.panes.map((pane) => {
+      if (pane.status !== "idle" || !done.has(String(pane.pane_id)))
+        return pane;
+      total += 1;
+      const room = String(pane.workspace_id);
+      moved.set(room, (moved.get(room) ?? 0) + 1);
+      return { ...pane, status: "done" };
+    });
+    if (!total) return connection;
+    const move = (counts: StatusCounts, n: number) => ({
+      ...counts,
+      idle: Math.max(0, counts.idle - n),
+      done: counts.done + Math.min(n, counts.idle),
+    });
+    const coverage = snapshot.coverage;
+    return {
+      ...connection,
+      snapshot: {
+        ...snapshot,
+        panes: rows,
+        ...(coverage
+          ? {
+              coverage: {
+                ...coverage,
+                status: move(coverage.status, total),
+                ...(coverage.by_workspace
+                  ? {
+                      by_workspace: coverage.by_workspace.map((room) =>
+                        moved.has(room.workspace_id)
+                          ? {
+                              ...room,
+                              status: move(
+                                room.status,
+                                moved.get(room.workspace_id)!,
+                              ),
+                            }
+                          : room,
+                      ),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      },
+    };
+  });
 }
 
 /**

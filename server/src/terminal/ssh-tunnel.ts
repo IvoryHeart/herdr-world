@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { type Logger, silentLogger } from "../utils/logger";
 import { ProcessExitError } from "../utils/process-utils";
+import { isSshAuthenticationFailure } from "../utils/auth-retry";
 import { sshReadCommandArgv, sshTunnelArgv } from "./ssh-command";
 import { createSshMaster, type SshMaster } from "./ssh-master";
 import { createWindowsSshTunnel } from "./ssh-windows";
@@ -59,11 +60,7 @@ export function classifySshTunnelFailure(
       exitCode,
     );
   }
-  if (
-    diagnostic.includes("permission denied") ||
-    diagnostic.includes("no supported authentication methods") ||
-    diagnostic.includes("too many authentication failures")
-  ) {
+  if (isSshAuthenticationFailure(new Error(diagnostic))) {
     return new SshTunnelError(
       "SSH authentication failed; verify the service user's OpenSSH agent and config",
       false,

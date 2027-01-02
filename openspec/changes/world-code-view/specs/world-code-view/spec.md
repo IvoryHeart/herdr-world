@@ -118,6 +118,58 @@ were.
 - **WHEN** the page reloads while a server runs
 - **THEN** the workbench loads again and Code says the page reloaded, so it loaded again
 
+### Requirement: Open in Code
+
+World SHALL offer Open in Code on a file in Files and in Changes, a room's menu,
+an agent's window and `herdr-world open file PATH[:LINE] --code`, showing that
+project in Code with the file at its line, on the connection, generation and
+room World published. A loaded workbench SHALL open the file in place, in the
+asking page's own window, refusing rather than guessing between two. The browser
+SHALL NOT see the IDE token or socket path; paths reach the host as arguments.
+
+#### Scenario: Open a second file without losing an edit
+
+- **WHEN** the owner opens a file in Code from an agent's Chat, types an unsaved edit and opens a second file the same way
+- **THEN** the same workbench shows the second file at its line, with the first file's unsaved edit still there and nothing loaded again
+
+#### Scenario: Refuse a stale connection
+
+- **WHEN** an Open in Code request names a connection whose runtime generation changed since the view showed it
+- **THEN** Code says the connection changed or went stale and opens nothing, on that connection or any other
+
+#### Scenario: Open in Code without an IDE
+
+- **WHEN** the owner presses Open in Code while no IDE is enabled for that host
+- **THEN** Code shows the project and its existing explanation of how to enable an IDE, and nothing starts
+
+#### Scenario: A server that cannot open files
+
+- **WHEN** the project's IDE server has no command line or window socket World can reach
+- **THEN** Code says this IDE server can't open files from World, and the workbench stays as it was
+
+### Requirement: Code follows the room
+
+While Code is in front, choosing a room or agent in the navigator SHALL switch
+Code to that project without starting an IDE, and workbenches already loaded
+SHALL stay loaded.
+
+#### Scenario: Another room and back
+
+- **WHEN** Code is in front and the owner chooses another room in the navigator, then the first room again
+- **THEN** Code shows the other room's project, and going back finds the first workbench as it was left
+
+### Requirement: Room for the workbench
+
+Code SHALL hide World's terminal tab strip, and below 1600 px SHALL fold the
+navigator and the agent rail by default, remembering the choice. Agent windows
+opened over Code SHALL sit beside the workbench where there is room instead of
+covering it.
+
+#### Scenario: An agent window over Code
+
+- **WHEN** the owner opens an agent's window while Code is in front on a wide window
+- **THEN** the window docks at the right and the workbench narrows beside it, staying loaded
+
 ### Requirement: Embedding feasibility and full authority admission
 
 An embedded provider SHALL remain unavailable until its distribution terms,

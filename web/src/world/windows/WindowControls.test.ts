@@ -155,6 +155,36 @@ if (process.env.WINDOW_CONTROLS_DOM !== "1") {
       }
     }
   });
+
+  test("an agent window's ⋯ offers Open in Code just above Put in bin (#1942)", async () => {
+    const onCode = mock(() => {});
+    const menu = await renderMenu(false, {
+      code: { onCode },
+      bin: { onBin() {} },
+    });
+    try {
+      const labels = menu.labels();
+      expect(labels.indexOf("Open in Code")).toBe(
+        labels.indexOf("Put in bin") - 1,
+      );
+      await act(async () =>
+        menu
+          .items()
+          .find((item) => item.textContent?.trim() === "Open in Code")!
+          .click(),
+      );
+      expect(onCode).toHaveBeenCalledTimes(1);
+    } finally {
+      await menu.unmount();
+    }
+    const none = await renderMenu(false);
+    try {
+      expect(none.labels()).not.toContain("Open in Code");
+    } finally {
+      await none.unmount();
+    }
+  });
+
   test("an agent window offers the Menu only while the topbar is parked: on its bar, or in ⋯ when the bar is compact or narrow (#1998)", async () => {
     let opened = 0;
     const onOpen = () => opened++;

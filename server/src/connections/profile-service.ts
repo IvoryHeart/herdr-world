@@ -1,4 +1,12 @@
-import { networkRetry, type RetryState } from "./network-retry";
+import {
+  createRetryState,
+  networkRetry,
+  type RetryState,
+} from "./network-retry";
+import {
+  authenticationRetryDelay,
+  isSshAuthenticationFailure,
+} from "../utils/auth-retry";
 import { persistHostCatalogue } from "./host-persistence";
 import {
   ConnectionProbeError,
@@ -147,10 +155,7 @@ export class ConnectionProfileService<
   private readonly retryStableResetMs: number;
   private readonly retryRandom: () => number;
   private readonly retryNow: () => number;
-  private readonly retrySchedule: (
-    callback: () => void,
-    delayMs: number,
-  ) => RetryTimer;
+  private readonly retrySchedule: Scheduler["schedule"];
   private supervisionStopped = false;
   private readonly wakeRetry = networkRetry();
   private mutationDisabledError: string | null;
@@ -323,15 +328,13 @@ export class ConnectionProfileService<
       !this.supervisionStopped &&
         entry &&
         state?.enabled &&
-        ((entry.profile.type === "ssh" &&
-          error instanceof SshTunnelError &&
-          error.retryable) ||
+        ((entry.profile.type === "ssh" && isSshAuthenticationFailure(error)) ||
+          (entry.profile.type === "ssh" &&
+            error instanceof SshTunnelError &&
+            error.retryable) ||
           (error instanceof ConnectionProbeError && error.retryable) ||
           (isCoreProfile(entry.profile)
-            ? (error as { retryable?: unknown } | null)?.retryable === true ||
-              (entry.profile.type === "ssh" &&
-                error instanceof SshTunnelError &&
-                error.retryable)
+            ? (error as { retryable?: unknown } | null)?.retryable === true
             : entry.profile.type === "local" &&
               retryableLocalSocketError(error))),
     );
@@ -753,14 +756,7 @@ export class ConnectionProfileService<
   private retryState(connectionId: string): RetryState {
     let state = this.retryStates.get(connectionId);
     if (!state) {
-      state = {
-        wanted: false,
-        enabled: false,
-        attempt: 0,
-        token: 0,
-        retryTimer: null,
-        stableTimer: null,
-      };
+      state = createRetryState();
       this.retryStates.set(connectionId, state);
     }
     return state;
@@ -776,6 +772,7 @@ export class ConnectionProfileService<
     state.retryTimer = null;
     state.stableTimer = null;
     state.attempt = 0;
+    state.authAttempt = 0;
     state.enabled = true;
     state.wanted = true;
   }
@@ -794,6 +791,7 @@ export class ConnectionProfileService<
 
   private markStable(connectionId: string): void {
     const state = this.retryStates.get(connectionId);
+    if (state) state.authAttempt = 0;
     if (!state?.enabled || state.attempt === 0) return;
     state.stableTimer?.cancel();
     const token = state.token;
@@ -860,16 +858,19 @@ export class ConnectionProfileService<
       this.retryBaseDelayMs * 2 ** Math.min(state.attempt, 30),
     );
     const random = Math.max(0, Math.min(1, this.retryRandom()));
-    const delayMs = Math.floor(windowMs / 2 + random * (windowMs / 2));
+    const authFailure = isSshAuthenticationFailure(error);
+    const delayMs = authFailure
+      ? authenticationRetryDelay(state.authAttempt++, 30_000, () => random)
+      : Math.floor(windowMs / 2 + random * (windowMs / 2));
     const manager = this.managerOf(connectionId);
     const retryAt = this.retryNow() + delayMs;
     if (!manager.markReconnecting(connectionId, error, retryAt)) return false;
-    state.attempt += 1;
+    if (!authFailure) state.attempt += 1;
     const token = state.token;
     const generation =
       this.managerOf(connectionId).status(connectionId).generation;
     const schedule =
-      this.profiles.get(connectionId)?.profile.type === "ssh"
+      !authFailure && this.profiles.get(connectionId)?.profile.type === "ssh"
         ? this.wakeRetry.bind(null, this.retrySchedule)
         : this.retrySchedule;
     state.retryTimer = schedule(() => {

@@ -121,6 +121,11 @@ export type WorldRuntimeConnection = {
    * the host is down; views read it and never derive it.
    */
   authority?: WorldHostAuthority;
+  /**
+   * World is still recording the agents its read saw here: their IDs and
+   * conversations follow in the next revision (#1928).
+   */
+  agentsReading?: true;
   error?: string;
   snapshotError?: string;
   snapshot: WorldRuntimeSnapshot | null;

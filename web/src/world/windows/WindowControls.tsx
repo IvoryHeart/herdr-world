@@ -45,6 +45,8 @@ export type ManagedWindowControls = {
   } | null;
   /** An agent window's Town desk pin (useDeskPins.ts), toggled in its menu. */
   pin?: { pinned: boolean; onPin(pinned: boolean): void } | null;
+  /** An agent window: show its project in the Code view (#1942). */
+  code?: { onCode(): void } | null;
   /** An agent window: put the agent in the bin (bin/WorldBin.tsx). */
   bin?: { onBin(): void } | null;
   /** Close is shown as Back at the start of the bar, as Town's window does. */
@@ -249,6 +251,9 @@ export function WindowControls({
           { label: "Float window", run: controls.onFloat },
         ]),
     ...(!controls.compact ? pinItems : []),
+    ...(controls.code
+      ? [{ key: "code", label: "Open in Code", run: controls.code.onCode }]
+      : []),
     ...(controls.bin
       ? [{ key: "bin", label: "Put in bin", run: controls.bin.onBin }]
       : []),
