@@ -53,6 +53,7 @@ type WorldCommandState =
  */
 type WorldCommandField =
   | "name"
+  | "binned"
   | "pinned"
   | "placement"
   | "order"
@@ -65,6 +66,7 @@ type AppearanceCommandField = "colour" | "status_text" | "look" | "interest";
 const FIELD_KINDS: Record<WorldCommandField, readonly string[]> = {
   name: ["room", "tab", "agent"],
   pinned: ["room", "tab"],
+  binned: ["pane"],
   colour: ["host", "room", "tab"],
   status_text: ["tab"],
   look: ["agent"],

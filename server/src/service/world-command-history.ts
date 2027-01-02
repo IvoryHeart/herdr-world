@@ -162,6 +162,8 @@ function agentSummary(command: PublishedCommand) {
 }
 
 function summary(command: PublishedCommand) {
+  if (command.field === "binned")
+    return `${command.value === "true" ? "Bin" : "Put back"} agent: ${command.state}${command.detail ? `: ${command.detail}` : ""}`;
   if (command.field === "same_as" || command.field === "ended")
     return agentSummary(command);
   if (command.field === "placement") return placementSummary(command);
@@ -208,7 +210,7 @@ async function recordCommand(
       id,
       at: existing?.at ?? command.at,
       actor: existing?.actor ?? actor ?? WORLD,
-      command: `${command.entity.kind} ${command.field === "same_as" ? "same" : command.field === "ended" ? "end" : command.field === "placement" ? "move" : command.field === "order" ? "order" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
+      command: `${command.entity.kind} ${command.field === "binned" ? (command.value === "true" ? "bin" : "unbin") : command.field === "same_as" ? "same" : command.field === "ended" ? "end" : command.field === "placement" ? "move" : command.field === "order" ? "order" : command.field === "pinned" ? (command.value === "true" ? "pin" : "unpin") : command.field === "name" ? "rename" : APPEARANCE_NOUN[command.field]}`,
       summary: summary(command),
       undo: null,
       world_command: command,

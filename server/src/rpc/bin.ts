@@ -1,11 +1,6 @@
-import { binEmptiesTab } from "../../../shared/bin";
 import type { BinAdd, BinRouteReport } from "../world/bin";
 import type { BridgeRpcContext } from "./context";
-import { coreKillRefusal } from "../herdr-core/kill-plan";
-import {
-  parseCoreKillConfirmation,
-  planCoreKill,
-} from "../herdr-core/operations";
+import { randomUUID } from "node:crypto";
 
 /**
  * The agent bin (world.bin.*). Every method changes only the reversible,
@@ -23,8 +18,31 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
     if (!bin) throw new Error("The bin needs World storage");
     const { registry } = bin;
     if (method === "world.bin.list") return reply(registry.list());
-    if (method === "world.bin.restore")
-      return reply(registry.restore(String(p.id)));
+    if (method === "world.bin.restore" || method === "world.bin.add") {
+      const commands = rpc.services.worldCommands;
+      if (!commands) throw new Error("World's commands are unavailable");
+      const target =
+        method === "world.bin.add"
+          ? (p as unknown as BinAdd)
+          : registry.list().entries.find((entry) => entry.id === p.id);
+      if (!target) throw new Error("That agent is no longer in the bin.");
+      const result = await commands.submit({
+        id: randomUUID(),
+        entity: {
+          kind: "pane",
+          connection_id: target.connection_id,
+          generation: target.connection_generation,
+          pane_id: target.pane_id,
+        },
+        field: "binned",
+        expected: method === "world.bin.add" ? "false" : "true",
+        value: method === "world.bin.add" ? "true" : "false",
+        options: { bin: target },
+      });
+      if (result.state !== "stored")
+        throw new Error(result.detail ?? "World did not change the bin.");
+      return reply(registry.list());
+    }
     if (method === "world.bin.pause") return reply(registry.stopBus());
     if (method === "world.bin.resume") return reply(registry.goBus());
     if (method === "world.bin.route")
@@ -35,92 +53,7 @@ export async function handleBinRpc(rpc: BridgeRpcContext): Promise<void> {
           Array.isArray(p.ids) ? p.ids.map((id) => String(id)) : [],
         ),
       );
-    if (method !== "world.bin.add") throw new Error("unknown bin operation");
-    const target = { ...p, preserve_tab: false } as unknown as BinAdd;
-    // World's one pin decides whether the tab keeps its last pane, never
-    // the view's (openspec world-one-object, task 6.1); read once the host
-    // and pane are admitted.
-    const keep = () => {
-      const pinned = bin.tabPinned(
-        String(target.connection_id),
-        String(target.tab_id),
-      );
-      if (pinned === undefined)
-        throw new Error("World has not seen that agent's tab; look again");
-      target.preserve_tab = pinned;
-    };
-    if (target.runtime === "herdr-core") {
-      // A core terminal: its close is a native kill, admitted only when the
-      // confirmation names everything that would end with it right now.
-      const lease = bin.coreLease(String(target.connection_id));
-      if (
-        !lease ||
-        lease.generation !== target.connection_generation ||
-        !lease.isCurrent()
-      )
-        throw new Error("That agent's host is unavailable");
-      if (target.pane_id !== target.terminal_id)
-        throw new Error("invalid bin target");
-      const plan = await planCoreKill(lease, [String(target.terminal_id)]);
-      if (!plan.roots.length) throw new Error("That agent has already ended");
-      const refusal = coreKillRefusal(
-        {
-          coreId: plan.core_id,
-          roots: plan.roots,
-          descendants: plan.descendants,
-        },
-        parseCoreKillConfirmation(target.confirmation),
-      );
-      if (refusal) {
-        sendReply({ id, error: { message: refusal, plan } }, "world-bin-error");
-        return;
-      }
-      keep();
-      return reply(registry.add(target));
-    }
-    // Admission: the pane must still be this terminal on its current runtime.
-    const lease = bin.lease(target.connection_id);
-    if (
-      !lease ||
-      lease.generation !== target.connection_generation ||
-      !lease.isCurrent()
-    )
-      throw new Error("That agent's host is unavailable");
-    const result = (await lease.call(
-      "pane.list",
-      { workspace_id: target.workspace_id },
-      5_000,
-    )) as { panes?: Record<string, unknown>[] } | null;
-    const pane = Array.isArray(result?.panes)
-      ? result.panes.find((item) => item?.pane_id === target.pane_id)
-      : undefined;
-    if (
-      !lease.isCurrent() ||
-      !pane ||
-      pane.terminal_id !== target.terminal_id ||
-      pane.tab_id !== target.tab_id ||
-      pane.workspace_id !== target.workspace_id
-    )
-      throw new Error("That agent has already closed or moved");
-    keep();
-    // A pinned tab keeps its last pane: refuse now rather than at the bus.
-    if (
-      target.preserve_tab === true &&
-      binEmptiesTab(
-        target,
-        result!.panes!.filter(
-          (item) =>
-            item?.workspace_id === target.workspace_id &&
-            item?.tab_id === target.tab_id &&
-            typeof item?.pane_id === "string",
-        ) as { pane_id: string }[],
-        registry.holds(target),
-      )
-    )
-      throw new Error(
-        "A pinned tab keeps its last agent; unpin its desk first",
-      );
-    reply(registry.add(target));
+    throw new Error("unknown bin operation");
   } catch (error) {
     sendError("world-bin-error", error);
   }

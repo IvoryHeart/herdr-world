@@ -21,7 +21,7 @@ import {
 import type { Pane, Tab, Workspace } from "../types";
 import BoardView from "./BoardView";
 import TownView from "./TownView";
-import { WorldRuntimeStore } from "./runtimeStore";
+import { worldRuntimeStore } from "./runtimeStore";
 import { readWorldObject, type WorldObject } from "./worldObject";
 import "../styles/tokens.css";
 import "../styles/base.css";
@@ -596,7 +596,7 @@ async function run() {
       bridge.hello?.capabilities.world_observation_v1 === true,
       "Acceptance transport omitted production observation negotiation",
     );
-    const runtime = new WorldRuntimeStore(bridge);
+    const runtime = worldRuntimeStore;
     // This fixture owns one mounted surface and its observation store.
     const releaseView = runtime.retainView(view === "board" ? "board" : "town");
     const scene = document.body.appendChild(document.createElement("div"));

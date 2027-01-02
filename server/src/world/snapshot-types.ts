@@ -207,6 +207,7 @@ export type WorldAgentEntry = {
 };
 
 export type WorldSnapshotResult = {
+  bin?: import("../../../shared/bin").BinState;
   revision: number;
   observed_at: number;
   connections: WorldConnectionSnapshot[];

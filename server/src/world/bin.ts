@@ -1,7 +1,6 @@
 import {
   type BinCoreConfirmation,
   binStopField,
-  type BinStop,
   BIN_BUS_BOARDING_MS,
   BIN_BUS_ROUTE_M,
   BIN_BUS_ROUTE_MAX_M,
@@ -12,7 +11,6 @@ import {
   type BinOutcome,
   type BinState,
   type BinTarget,
-  type BinView,
 } from "../../../shared/bin";
 import type { Clock, Scheduler } from "../service/ports";
 
@@ -25,14 +23,8 @@ export class BinCloseNotRecorded extends Error {}
 export const NOT_RECORDED =
   "World could not record the close, so nothing was sent.";
 
-export type BinAdd = BinTarget & {
-  label: string;
-  view: BinView;
-  /** Its tab is pinned: never close the tab's last pane. */
-  preserve_tab?: boolean;
-  /** The Town bus stop it was dropped on, where it waits. */
-  stop?: BinStop;
-};
+export type { BinAdd } from "../../../shared/bin";
+import type { BinAdd } from "../../../shared/bin";
 
 /**
  * Records the durable close intents for the bus's riders. It resolves once

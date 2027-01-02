@@ -86,6 +86,14 @@ export async function orderThroughWorld(
 /** The command that puts back what `done` changed. */
 function inverse(done: PublishedCommand): WorldRequest {
   const options = done.options ?? {};
+  if (done.field === "binned")
+    return {
+      entity: done.entity,
+      field: "binned",
+      value: done.expected,
+      expected: done.value,
+      options: done.options,
+    };
   if (done.field === "placement")
     return {
       entity: movedEntity(done),

@@ -1,3 +1,5 @@
+import { parseWorldCommand, WorldCommands } from "../world/commands";
+import { createWorldBinCommands } from "../service/world-bin-commands";
 import { expect, test } from "bun:test";
 import type { BinState } from "../../../shared/bin";
 import { WorldBinStore } from "../../../web/src/world/bin/binStore";
@@ -41,10 +43,47 @@ function fixture() {
           },
         }
       : null;
+  const bin = {
+    registry,
+    lease,
+    coreLease: () => null,
+    tabPinned: (id: string, tab: string) =>
+      id === "studio" ? host.pinned.get(tab) : undefined,
+  };
+  const owner = createWorldBinCommands({
+    bin: () => bin as never,
+    runtime: () => "herdr",
+    snapshots: {
+      topology: () => ({
+        rooms: [],
+        tabs: [],
+        panes: [host.pane, ...host.others],
+      }),
+    },
+  });
+  const worldCommands = new WorldCommands({
+    now: () => 0,
+    runtime: () => "herdr",
+    rooms: () => [],
+    binned: owner.current,
+    send: owner.send,
+    acknowledged: () => 0,
+    publish: () => {},
+    record: async () => {},
+    after: () => () => {},
+  });
   const replies: unknown[] = [];
   const errors: string[] = [];
-  const rpc = (method: string, params: Record<string, unknown> = {}) =>
-    handleBinRpc({
+  const rpc = async (method: string, params: Record<string, unknown> = {}) => {
+    if (method === "world.command") {
+      try {
+        replies.push(await worldCommands.submit(parseWorldCommand(params)));
+      } catch (error) {
+        errors.push((error as Error).message);
+      }
+      return;
+    }
+    await handleBinRpc({
       id: "request",
       method,
       params,
@@ -56,14 +95,11 @@ function fixture() {
         errors.push(error instanceof Error ? error.message : String(error));
       },
       services: {
-        bin: {
-          registry,
-          lease,
-          tabPinned: (id: string, tab: string) =>
-            id === "studio" ? host.pinned.get(tab) : undefined,
-        },
+        bin,
+        worldCommands,
       },
     } as unknown as BridgeRpcContext);
+  };
   const add = (extra: Record<string, unknown> = {}) =>
     rpc("world.bin.add", {
       connection_id: "studio",

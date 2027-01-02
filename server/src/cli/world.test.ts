@@ -1047,3 +1047,47 @@ describe("answer stdout acknowledgements", () => {
     expect(legacy).toEqual(["ask get"]);
   });
 });
+
+test("agent bin and unbin parse multiple targets and force, and print every outcome", async () => {
+  for (const verb of ["bin", "unbin"]) {
+    expect(
+      parseWorldArgs("agent", [
+        verb,
+        "pane:w1:p3",
+        "pane:w1:p4",
+        "--force",
+        "--connection",
+        "remote",
+      ]),
+    ).toEqual({
+      command: `agent ${verb}`,
+      params: {
+        targets: ["pane:w1:p3", "pane:w1:p4"],
+        force: true,
+        connection: "remote",
+      },
+      json: undefined,
+      plain: true,
+    });
+    expect(() => parseWorldArgs("agent", [verb])).toThrow("target");
+    const f = context();
+    const exit = await runWorldCommand(
+      "agent",
+      [verb, "pane:w1:p3", "pane:w1:p4"],
+      f.context,
+      async () => ({
+        ok: true,
+        result: {
+          agents: [
+            { target: "pane:w1:p3", done: true },
+            { target: "pane:w1:p4", done: false, reason: "Open question" },
+          ],
+        },
+      }),
+    );
+    expect(exit).toBe(WORLD_EXIT.refused);
+    expect(f.out.join("\n")).toBe(
+      "Done: pane:w1:p3\nNot done: pane:w1:p4 — Open question",
+    );
+  }
+});

@@ -68,7 +68,13 @@ export type PlacedEntity = Extract<
  * or an agent's identity choice (`AgentField`, world-agent-identity 9.1).
  */
 export type WorldCommandField =
-  "name" | "pinned" | AppearanceField | "placement" | "order" | AgentField;
+  | "name"
+  | "pinned"
+  | "binned"
+  | AppearanceField
+  | "placement"
+  | "order"
+  | AgentField;
 
 /**
  * The user's identity choices for a live agent (world-agent-identity 9.1):
@@ -105,6 +111,7 @@ export type WorldCommandInput = {
    * and a desk showing its room's colour keeps following it.
    */
   options?: {
+    bin?: import("../../../shared/bin").BinAdd;
     allow_close_room?: boolean;
     inherited_color?: boolean;
     /** A room order's Town spots follow it (task 9.2: Board's steps). */
@@ -206,6 +213,7 @@ export type WorldCommandPorts = {
     entity: Extract<WorldCommandEntity, { kind: "agent" }>,
     field: AgentField,
   ): string | undefined | WorldCommandRefused;
+  binned?(entity: WorldCommandEntity): string | undefined | WorldCommandRefused;
   /** A runtime pin as an admitted read shows it (a herdr-core tab's label). */
   observedPin?(
     entity: Extract<WorldCommandEntity, { kind: "room" | "tab" }>,
@@ -270,6 +278,7 @@ type Entry = PublishedCommand & {
 const FIELD_NOUN: Record<WorldCommandField, string> = {
   name: "name",
   pinned: "pin",
+  binned: "bin",
   colour: "colour",
   status_text: "status",
   look: "look",
@@ -326,6 +335,7 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
     (entity.generation as number) < 0 ||
     (input.field !== "name" &&
       input.field !== "pinned" &&
+      input.field !== "binned" &&
       input.field !== "placement" &&
       input.field !== "order" &&
       !AGENT_FIELDS.has(String(input.field)) &&
@@ -344,6 +354,23 @@ export function parseWorldCommand(params: unknown): WorldCommandInput {
     generation: entity.generation as number,
     [idField]: entityId,
   } as WorldCommandEntity;
+  if (input.field === "binned") {
+    const options = (input.options ?? {}) as Record<string, unknown>;
+    if (
+      kind !== "pane" ||
+      !PIN_VALUES.has(input.expected) ||
+      !PIN_VALUES.has(input.value)
+    )
+      throw new Error("invalid World bin command");
+    return {
+      id,
+      entity: ownEntity,
+      field: "binned",
+      expected: input.expected,
+      value: input.value,
+      options: { bin: options.bin as import("../../../shared/bin").BinAdd },
+    };
+  }
   if (input.field === "placement") {
     const options = (input.options ?? {}) as Record<string, unknown>;
     if (
@@ -576,17 +603,19 @@ export class WorldCommands {
       throw new WorldCommandRefused("World does not manage that host.");
     const noun = NOUN[input.entity.kind];
     const label =
-      input.field === "order"
-        ? this.currentOrder(input.entity)
-        : input.field === "placement"
-          ? this.currentPlacement(input.entity)
-          : input.field === "pinned"
-            ? this.currentPin(input.entity)
-            : input.field === "name"
-              ? this.currentName(input.entity)
-              : input.field === "same_as" || input.field === "ended"
-                ? this.currentAgent(input.entity, input.field)
-                : this.currentOwn(input.entity, input.field);
+      input.field === "binned"
+        ? this.currentBin(input.entity)
+        : input.field === "order"
+          ? this.currentOrder(input.entity)
+          : input.field === "placement"
+            ? this.currentPlacement(input.entity)
+            : input.field === "pinned"
+              ? this.currentPin(input.entity)
+              : input.field === "name"
+                ? this.currentName(input.entity)
+                : input.field === "same_as" || input.field === "ended"
+                  ? this.currentAgent(input.entity, input.field)
+                  : this.currentOwn(input.entity, input.field);
     if (label === undefined)
       throw new WorldCommandRefused(`That ${noun} no longer exists.`);
     // Compare-and-set against the newest value World knows: a command still
@@ -783,6 +812,13 @@ export class WorldCommands {
   ): string | undefined {
     if (entity.kind !== "agent") return undefined;
     const current = this.ports.agent?.(entity, field);
+    if (current instanceof WorldCommandRefused) throw current;
+    return current;
+  }
+
+  /** Whether the qualified pane is held or closing. */
+  private currentBin(entity: WorldCommandEntity): string | undefined {
+    const current = this.ports.binned?.(entity);
     if (current instanceof WorldCommandRefused) throw current;
     return current;
   }

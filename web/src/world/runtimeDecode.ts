@@ -1,3 +1,4 @@
+import { parseBinState } from "./bin/binStore";
 /** Decoding of World's published snapshot and its connections (runtimeStore.ts). */
 import { parseWorldApartmentCounts } from "../../../shared/apartmentBlocks";
 import {
@@ -384,6 +385,7 @@ export function parseWorldSnapshotResult(
   const groups = parseWorldGroups(item.groups);
   const pullRequests = parseWorldPullRequests(item.pull_requests);
   const apartments = parseWorldApartmentCounts(item.apartments);
+  const bin = parseBinState(item.bin);
   const harnesses = parseWorldHarnesses(item.harnesses);
   const sections = parseTownSections(item.sections);
   const usagePrices = parseUsagePriceStatus(item.usage_prices);
@@ -417,6 +419,7 @@ export function parseWorldSnapshotResult(
     ...(groups ? { groups } : {}),
     ...(pullRequests ? { pullRequests } : {}),
     ...(apartments ? { apartments } : {}),
+    ...(bin ? { bin } : {}),
     ...(harnesses ? { harnesses } : {}),
     ...(sections ? { sections } : {}),
     ...(shares ? { shares } : {}),
@@ -449,6 +452,7 @@ export function keepPublished(
       | "profiles"
       | "pullRequests"
       | "apartments"
+      | "bin"
       | "harnesses"
       | "sections"
       | "shares"
@@ -467,6 +471,7 @@ export function keepPublished(
     profiles: keep("profiles"),
     pullRequests: keep("pullRequests"),
     apartments: keep("apartments"),
+    bin: keep("bin"),
     harnesses: keep("harnesses"),
     sections: keep("sections"),
     shares: keep("shares"),
@@ -488,6 +493,7 @@ export const samePublished = (before: Partial<Published>, next: Published) =>
   next.profiles === before.profiles &&
   next.pullRequests === before.pullRequests &&
   next.apartments === before.apartments &&
+  next.bin === before.bin &&
   next.harnesses === before.harnesses &&
   next.shares === before.shares &&
   next.usagePrices === before.usagePrices &&

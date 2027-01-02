@@ -1,3 +1,4 @@
+import { planBinClose } from "./world-bin-commands";
 import { composeBoardData } from "./board-element-sources";
 import { weatherCliHandler } from "../weather/cli";
 import { composeFeatures } from "../features/compose";
@@ -265,6 +266,8 @@ async function compose(
     sources: async () => worldSources.current(),
     townMoveQueues,
     publishBoard: publishBoardChanged,
+    binPlan: (id, generation, terminal) =>
+      planBinClose(bin, id, generation, terminal),
     appearance: (request, actor) => publication.appearance(request, actor),
     undoSetting: (record, actor) => publication.undoSetting(record, actor),
     broadcast: (line) => {
@@ -308,7 +311,10 @@ async function compose(
     outbox: () => storage.attention(),
     effects: () => storage.effects(),
     connections: () => connectionManager,
-    publish: revisionPublisher("world_bin_changed", "world-bin"),
+    publish: (revision) => {
+      revisionPublisher("world_bin_changed", "world-bin")(revision);
+      republishWorld();
+    },
     log: (message) => logger.warn(message),
     info: (message) => logger.info(message),
     retiring: (entries) => apartments().apartments.retire(entries),
@@ -492,6 +498,7 @@ async function compose(
     features: () => features,
   });
   const publication = composeWorldPublication({
+    bin: () => bin,
     agents: agentRecords,
     ...watch.now.published,
     usage: () => worldUsage,
