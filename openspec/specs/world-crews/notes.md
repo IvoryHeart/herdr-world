@@ -15,6 +15,8 @@ implemented by this design PR. Existing current specifications stay unchanged.
 - Skills for every registry harness describe these same commands and limitations.
 - New crew, role/profile bindings and verified owner grants are planned controls,
   not available menu entries yet. Foreign crews use the same read-only detail.
+- Managers read permitted log/Records first; speaker is optional (None), and
+  reading sends nothing. Explicit contact can select any supported member.
 
 **Code:**
 
@@ -27,6 +29,8 @@ implemented by this design PR. Existing current specifications stay unchanged.
 - Runtime/app integration: `server/src/connections/`, `server/src/herdr-core/`.
 - Planned crew service, rendering, catalog rows and verification consumers are
   mapped in the change's design/tasks; none of those new files exists yet.
+- Planned shared vocabulary owns the unsettled Work label/token for definitions,
+  command/help/skill generation and published surface labels; no rename now.
 
 **Tests:**
 
@@ -39,7 +43,9 @@ implemented by this design PR. Existing current specifications stay unchanged.
 - Tracker content stays at the tracker; foreign duties/runs stay source-owned.
 - Silence is unknown; lateness does not free a holder; late evidence cannot cross Runs.
 - Only channel-verified owner grants authorize; rules and imports grant nothing.
-- Every reopen pauses crews; reactivation observes unresolved Runs first.
+- Verified ordinary restart recovers durable state without pausing crews;
+  copies/unknown installation evidence require owner activation and reconciliation.
+- No speaker is valid; no speak Duty, notification fallback or wait is invented.
 - No browser derives waits or stores crew facts; wakes use existing outbox.
 - No automatic starts until all three examples share these surfaces and the
   owner explicitly enables the later capability for that crew.

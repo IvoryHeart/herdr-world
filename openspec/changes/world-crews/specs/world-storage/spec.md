@@ -28,6 +28,14 @@ outbox. There SHALL be no new data-folder file or browser storage key.
 - **THEN** it performs no database write, checkpoint update, history append or
   snapshot revision increment
 
+#### Scenario: Activation and optional speaker survive reopening
+- **WHEN** a crew is committed with no speaker and an owner activation bound to
+  observed installation evidence, then the database reopens on that installation
+- **THEN** the same grant, pause state, absent speaker, Run identities and rule
+  occurrences remain durable without inserting a speaker or a restart pause
+- **AND** private activation evidence stays in the crews row, with no extra file
+  or browser key; views receive continuity status rather than raw identifiers
+
 ### Requirement: Open work protects result evidence
 
 A result referenced by any open crew work SHALL be protected from results

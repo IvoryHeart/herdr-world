@@ -30,7 +30,7 @@ migration in this PR. Counts are per World database unless qualified otherwise.
 | --- | --- | --- | --- |
 | `board_groups` (exists) | Crew kind and durable Member references; foreign attachments keep a source crew ref, not a copied roster | group ID | Existing 500 groups, 32 members; local crew membership is never automatically pruned |
 | `crew_definitions` | Exact saved text and immutable version | name + version | 200 versions total; 64 KB UTF-8 each; never trim |
-| `crews` | Frozen starting text, answers, role bindings, grant and grantor, speaker, pause attribution and activation incarnation | crew ID, unique group link | 64 open; closed rows retained |
+| `crews` | Frozen starting text, answers, role bindings, grant and grantor, optional speaker, pause attribution and durable activation installation witness | crew ID, unique group link | 64 open; closed rows retained |
 | `crew_work` | Local title, notes, done-test, version, parent, dependency links; for tracker work only source-qualified link | work ID; unique tracker source + source ID | 2,000 open; closed rows retained |
 | `crew_duties` | Work/place, make/check/lead/speak, holder, owed-to, due time, late mark, closure and runtime target when applicable | duty ID; unique open work + duty kind + place | 32 open per item; closed rows retained |
 | `crew_runs` | One attempt's duty, member, qualified runtime target, profile/version, work version, start, last evidence, end | duty ID + increasing attempt; unique run ID | Mandate's tries per duty; all attempts retained |
@@ -79,7 +79,8 @@ exception and count. Crew history links may outlive expired ordinary results.
 | --- | --- | --- |
 | Local crew identity, membership and role bindings | World, Groups plus crews | Persist once; no terminal-name identity |
 | Saved and frozen definition text, start answers | World | Immutable starting bytes; no file sync |
-| Mandate and grant evidence, current speaker, pause attribution | World on the owner's verified instruction | Crew cannot widen it |
+| Mandate and grant evidence, optional current speaker, pause attribution, activation installation witness | World on the owner's verified instruction | Crew cannot widen it; restart does not revoke it |
+| Current installation continuity evidence | Local OS/filesystem observation, outside the database | Compare to activation witness; missing evidence is unknown |
 | Local work content, done-test and version | World, only without a tracker | Mutate through World commands |
 | Tracker title, text, state and revision | Tracker/forge | Read fresh at source; link only in durable crew storage |
 | Local duties, runs, rules and structured records | World | Serialized mutations and durable evidence |
@@ -110,6 +111,18 @@ Unknown never enables admission. Presentation may keep selection, drafts and
 scroll, never a second copy of readiness. Every accepted mutation and outcome
 joins `ledger_changes`; no-op reads/ticks advance no revisions.
 
+### One vocabulary owner
+
+Keep **Work** (`work`) for now; the owner has not settled its name. Implementation
+will declare its display label and token once in a shared crew vocabulary entry.
+Definition-key validation, command registration, published labels/help and skill
+generation consume that entry; views consume World's published vocabulary, with
+no local fallback label or synonym. The examples and contracts use the current
+spelling, not independent naming decisions. Internal entity IDs and table names
+are stable identities, not display labels. A future rename changes the one entry
+and assesses versioned `crew/1` and command compatibility there; this PR neither
+renames the word nor invents an alias. Test all consumers against that entry.
+
 ### Closed definition format `crew/1`
 
 One UTF-8 YAML 1.2 safe-data document or JSON object, at most 64 KB. No duplicate
@@ -122,7 +135,7 @@ text, never instructions to the importer. Unknown keys at every level are errors
 | --- | --- | --- |
 | `format`, `name`, `purpose` | Format literal; nonempty name and purpose strings | Required |
 | `members` | Map of 1–32 unique role names to `{does, level?}` | Required; `does` nonempty text; `level` quick/standard/strong, default standard |
-| `duties` | Map with only `make`, `check`, `lead`, `speak` | Required; make/check/speak required; lead optional |
+| `duties` | Map with only `make`, `check`, `lead`, `speak` | Required; make/check required; lead/speak optional |
 | `duties.make`, `.check`, `.lead`, `.speak` | Role name; make/check also accept nonempty lists of distinct role names | All references must exist; lead/speak singular |
 | `work` | Object with only keys below | Required |
 | `work.item`, `work.done` | Nonempty description and done-test strings | Required |
@@ -132,7 +145,7 @@ text, never instructions to the importer. Unknown keys at every level are errors
 | `work.check` | `required` or `owner-disabled` | required; disabled is only a request until owner grants it |
 | `work.parallel` | Integer 1–32 | 1; a request bounded by the mandate |
 | `rules` | List of rule objects, at most 32 | Empty; World still wakes a duty's owed recipient on a result |
-| `rules[].id` | Unique nonempty role-local identifier | Required |
+| `rules[].id` | Unique nonempty crew-local identifier | Required |
 | `rules[].on` | `result`, `question`, `verdict`, `late`, `work-ready`, `owner-answer`, `schedule` | Required event kind |
 | `rules[].wake` | Nonempty list of declared role names | Required; no concrete addresses |
 | `rules[].wait` | List of `{kind, role?}` | Empty; kinds result/pass/ended require role; owner-answer/dependencies forbid role |
@@ -153,6 +166,10 @@ prose is not a binding. Actual members, work links, profile revisions and owner
 grants are supplied separately at creation. This lets the same file describe a
 maker/checker pair or researchers/editor. Optional check disabling still requires
 a check role in the definition; the grant records why it is unused for small work.
+Omitting `duties.speak` is valid and means no speaker, not an inferred make/lead
+binding. No speak Duty or notification target is created. If supplied, speak
+must reference a declared role. The current speaker binding may be absent and
+cleared explicitly; the frozen definition is never rewritten to insert a default.
 
 Freeze exact starting bytes, format and saved-version link (if any) in `crews`,
 separately from normalized validated data and answers. Saving a newer definition
@@ -175,7 +192,7 @@ ordinary controls; a control may edit a roster/map rather than one scalar:
 | 5 | Who makes | duties.make |
 | 6 | Who checks | duties.check |
 | 7 | Who leads | duties.lead |
-| 8 | Who speaks | duties.speak |
+| 8 | Who speaks (optional; None) | duties.speak; omission means none |
 | 9 | What work is wanted | work.item |
 | 10 | How we know it is done | work.done |
 | 11 | Where work comes from | work.intake; link supplied separately |
@@ -239,7 +256,18 @@ not extra authority. Only the owner grants/revokes/raises limits or enables
 automation. A person/program/nested crew needs an equally checkable principal
 for authority; a name or shared provider login is insufficient. The service
 rechecks current grant revision before every send/start. Direct member contact
-produces a speaker notification link with visibility filtering, not a copied chat.
+creates an attributable contact Record and, only when a speaker is bound, a
+speaker notification link with visibility filtering, not a copied chat. An absent
+speaker creates no wake, fallback recipient, error or readiness dependency.
+
+The manager is the authorized owner or lead reading the crew, not a ninth core
+kind or a privileged agent. Crew detail opens its permitted log/Records, work,
+waits and evidence first. A manager uses those records to see what happened and
+contacts the speaker only when needed. Merely reading never sends a message,
+creates a wake or starts a Run. Explicit crew contact defaults to the current
+speaker when present; with none it offers member selection and sends only after
+an explicit selection. Direct contact always remains available. Publish the
+difference between known absence and a source that has not reported its speaker.
 
 ### Wakes, limits, recovery and copies
 
@@ -274,16 +302,45 @@ not facts already observed. A payment/post/import cannot run merely because an
 adapter suggests an action name. Start small with wake, work edits, record links
 and explicit run controls; external actions need a separately registered contract.
 
-Use a conservative activation bound to the current service incarnation in the
-crew's owner grant. Every service reopen pauses all crews before dispatch,
-including wakes; recovery can observe running work but cannot operate it until
-owner reactivation. This also safely covers a copied/restored database without a
-new file or a purported clone detector: the database alone cannot prove it is the
-original installation. Even a full data-folder copy cannot transfer current
-process authority. Reactivation shows original grant, unresolved runs and origin
-status, obtains a fresh grant and reconciles; it never assumes an old run ended.
-The cost is owner reactivation after ordinary restarts as well as copies. A later
-automatic resume design needs evidence outside a copied database and a new review.
+An owner activation is durable and bound to the installation, not a service
+process incarnation. The `crews` row retains that activation, explicit pause and
+attribution. On ordinary restart with verified continuity, reconstruct state from
+committed rows/Records and outbox. Keep grants, holders, Run IDs/attempts, Action
+references and last-fired occurrences. Do not pause crews, clear grants, ask for
+resume or create new attempts merely because the service stopped.
+
+Recovery observes unresolved effects and reattaches Runs only with authoritative
+qualified evidence. A known unsent intent may dispatch after its normal checks;
+an intent possibly sent without a receipt is reconciled before any retry. A Run
+with no end evidence stays held/unknown. Recompute waits from recovered evidence;
+block only dependent actions. Other ready crews continue independently. Preserve
+explicit owner pauses and reached limits; restart never grants permission to
+resume them. Coalesced timed wakes reuse durable occurrence identities. These
+checks apply to stage-one wakes as well as later owner-enabled execution.
+
+Copy safety needs evidence read outside copied rows. At owner activation, store
+a versioned, private installation witness in `crews`: stable OS installation
+identity, canonical physical data location and database file identity (volume
+and file ID where supported). Observe these through an injected platform port;
+ordinary restart keeps them, while a copy to another host/location or a replaced
+database file changes them. A copied session secret, path string, process ID,
+port or database UUID alone is insufficient. No extra file, browser key or table
+is needed. Catalog the witness as grant evidence in the proposed `crews` row;
+never publish raw machine IDs or paths. A verified local schema migration that
+replaces the file must preserve continuity through its controlled handoff;
+an unexplained replacement is a restore requiring owner activation.
+
+Before dispatch, compare observed continuity with the crew's activation witness.
+Match: recover and carry on. Changed or unavailable: pause that crew, including
+pending wakes/timers, and show mismatch/unknown plus unresolved Runs to the owner.
+Only explicit owner activation there records a fresh witness/grant and reconciles;
+it never assumes a Run ended or moves it to a different host. Platform conformance
+must demonstrate stable restart evidence and changed copy evidence before
+automatic continuity is supported on that platform; unsupported evidence is
+visibly unknown. This is a local database-copy safeguard, not a claim to detect
+a whole-machine snapshot that reproduces OS and filesystem identity exactly.
+Such an installation restore requires explicit owner activation, not a fabricated
+claim of detection. The database alone cannot establish its origin.
 
 ### Commands shared with the palette
 
@@ -317,15 +374,21 @@ covers publication/compare-and-set, not crew holder or pass semantics;
 Example tests alone cannot exhaust these schedules. Add a bounded crew model
 and real implementation replay in the implementation stage, not this design PR.
 
-Planned `quint/crew-work.qnt` explores two competing members, two attempts and
-versions, two connections/generations, two service incarnations and one copy.
+Planned `quint/crew-work.qnt` explores two crews, two competing members, two
+attempts and versions, two connections/generations, two service incarnations and one copy,
+with matching, mismatched or unavailable installation evidence.
 Transitions include take/assign, deadline, unknown/end, release/handover, result,
-version change, pass, revoke/limit, crash/observe/reactivate and wake occurrence.
+version change, pass, revoke/limit, crash/observe/recover, copy/activate, explicit
+pause/resume and wake occurrence.
 Invariants: unique holder; no cross-run evidence; done implies exact independent
 pass or scoped owner waiver; late/unknown never releases; qualified dispatch;
 no admission after limit/revocation/pause; no automatic opaque replay; one wake
-per occurrence. Required witnesses reach each of #2041's eight failure cases.
+per occurrence. Same-installation recovery preserves activation; copies cannot
+dispatch without owner activation; an uncertain action cannot pause an unrelated
+crew. Required witnesses reach each of #2041's eight failure cases plus ordinary
+restart progress, preservation of an explicit pause and independent recovery.
 Negative controls remove each relevant guard and must fail the associated property.
+Also reject controls that pause on every restart or auto-activate copied data.
 
 Map it through a planned `verification/coverage/crew-work.json` and contract to
 the actual SQLite writer, crew service, command admission and outbox consumer.
@@ -338,11 +401,12 @@ models, adapters or consumers change; local runs select changed model cases only
 | Acceptance evidence in implementation | Required observations |
 | --- | --- |
 | SQLite/concurrency tests | Two takes yield one holder; stale CAS no effects; atomic duty/record/wake; every cap boundary; immutable text; reopen/link versus trim; protected >1,000 results |
-| Crew replay/model | All eight failure scenarios, pass identity/version, run end reservations, owner authority, restart/copy pause, limit admission and no reroute |
-| Effects/crash consumer tests | Kill before commit/dispatch/receipt, observe first, dedup/reference reuse, unknown receipt, revoke during dispatch; no-op tick and durable timed occurrence |
-| Definition/property tests | Minimal YAML and JSON equivalence, byte preservation, complete closed-key validation, malformed/untrusted constructs, no effects on import |
+| Crew replay/model | All eight failure scenarios, pass identity/version, run end reservations, owner authority, ordinary restart progress without grant renewal, explicit pause preservation, copy pause, independent recovery, limit admission and no reroute |
+| Effects/crash consumer tests | Kill before commit/dispatch/receipt, recover committed state with no guessed replay, dedup/reference reuse, unknown receipt, revoke during dispatch; no-op tick and durable timed occurrence |
+| Platform/storage recovery tests | Real temporary database restart keeps activation/Run/occurrence IDs; database and full-folder copies, cross-host evidence, file replacement and unavailable evidence require activation; controlled migration preserves continuity; no raw witness publication |
+| Definition/property tests | Minimal YAML and JSON equivalence with and without speak, omitted speaker stays omitted in frozen bytes, invalid speak reference refused, complete closed-key validation, malformed/untrusted constructs, no effects on import |
 | Adapter conformance | Herdr TUI, herdr-core, pane-less and foreign read-only fake ports; all registry harnesses show support or a reason |
-| Cross-view/browser/CLI | One revision for all named surfaces; 21 settings/Advanced, phone Back, direct member contact, unknown and enforced/estimated limits; three examples before automatic starts |
+| Cross-view/browser/CLI | One revision for all named surfaces; shared vocabulary entry, 21 settings/Advanced with optional speaker/None, phone Back, manager reads log without sends, direct contact with/without speaker, known absence versus unknown, enforced/estimated limits; three examples before automatic starts |
 
 No executable crew model or consumer exists in this PR. The plan is pending
 evidence, not a proof or a claim that existing tests cover new behaviour.
@@ -353,8 +417,10 @@ evidence, not a proof or a claim that existing tests cover new behaviour.
   and owner-controlled closure/removal; never silent trimming of crew records.
 - Weak source identity or version evidence → show unknown/unverified and block
   automatic admission/completion, rather than infer from names or timestamps.
-- Restart/copy continuity cannot be proven by a copied row → pause on every reopen
-  and obtain a new owner activation; preserve running work for observation.
+- Installation continuity cannot be proven by a copied row → compare independent
+  platform evidence; verified ordinary restarts continue, mismatches/unknowns
+  require owner activation. Whole-machine identity clones need explicit restore
+  procedure; unsupported platforms cannot claim automatic continuity.
 - Template prose can contain hostile instructions → inert parsing, closed fields
   and separate verified grant; no import executes or spends.
 

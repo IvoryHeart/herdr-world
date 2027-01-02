@@ -7,7 +7,7 @@ automatic starts. The owner supplies live bindings and grants separately.
 
 ## A maker and a checker: small login fixes
 
-The smallest valid definition is exactly the shape required by #2041:
+This minimal definition keeps #2041's original optional speaker:
 
 ```yaml
 format: crew/1
@@ -49,7 +49,6 @@ duties:
   make: [soil-researcher, water-researcher]
   check: editor
   lead: editor
-  speak: editor
 work:
   item: A short community garden guide
   done: Each recommendation has a checked source and the guide answers the brief.
@@ -66,13 +65,13 @@ rules:
 
 | Word | This crew |
 | --- | --- |
-| Crew | garden-guide, shared research with editor leading and speaking |
+| Crew | garden-guide, shared research with editor leading and no speaker |
 | Member | Two researchers and an editor; owner chooses eligible profile bindings by level |
 | Work | A World-owned guide brief, done-test, two research parts and a parent dependency; no software project |
-| Duty | Each researcher owes sourced findings to editor; editor owes a check on their exact versions, leads and speaks |
+| Duty | Each researcher owes sourced findings to editor; editor owes a check on their exact versions and leads; no speak Duty |
 | Run | Two make attempts may run concurrently; editor's check is a separate Run |
 | Record | Source/file links, findings links, questions, edits and verdicts; no copies of source documents |
-| Rule | Editor waits for both current findings; lateness wakes editor; direct researcher contact tells editor |
+| Rule | Editor waits for both current findings; lateness wakes editor; direct researcher contact adds a Record with no speaker wake |
 | Mandate | Owner permits two active research attempts and no purchases; no automatic starts; source retrieval only within granted abilities |
 
 The editor can assemble the guide, but cannot pass its own new text. Represent
@@ -80,6 +79,24 @@ that edit as a new make version with editor as maker; the owner must bind anothe
 eligible checker, or explicitly waive checking for this small work. A source
 going stale changes the published wait to unknown on every surface. No special
 research workflow field is needed.
+
+Try later: create this definition without adding `speak`; it must validate and
+start under the explicit owner grant. The manager (owner or authorized editor)
+opens the same log and Records on desktop, phone and CLI to see both researchers'
+progress; reading sends nothing. Contact the soil researcher directly: it adds a
+permitted contact Record and reaches that member without a speaker notification,
+fallback or error. Who speaks shows None. With login-fixes, reading its log still
+sends nothing; explicitly contacting the crew defaults to maker, and contacting
+checker directly notifies maker only through the permitted linked Record.
+
+Restart acceptance: keep garden-guide active with one held research Run and a
+committed unsent wake, and explicitly pause login-fixes. Restart on the same
+verified installation. Garden-guide continues from the same grant, holder, Run,
+attempt and wake occurrence after reconciliation without owner resume;
+login-fixes stays paused. An uncertain receipt blocks only dependent actions.
+Copy the fixture database or whole data folder to another physical location:
+crews and wakes there stay paused until explicit owner activation. All identity
+evidence is synthetic/injected; no owner file editing or live runtime is needed.
 
 ## An outside crew, shown read-only: exhibit captions
 

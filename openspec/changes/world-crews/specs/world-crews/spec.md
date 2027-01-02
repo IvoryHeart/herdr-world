@@ -8,7 +8,7 @@ harnesses, runtimes and views, with explicit authority and recoverable attempts.
 ### Requirement: Eight words for shared work
 
 World SHALL use Crew, Member, Work, Duty, Run, Record, Rule and Mandate for all
-crews. A Crew SHALL hold its work, limits and speaker; a Member SHALL be an
+crews. A Crew SHALL hold its work, limits and optional speaker; a Member SHALL be an
 agent, person, program or crew. Work SHALL say what is wanted and its done-test.
 A Duty SHALL state who owes what to whom until when. A Run SHALL be one attempt.
 A Record SHALL retain something said or shown. A Rule SHALL declare wakes and
@@ -19,6 +19,18 @@ waits. A Mandate SHALL come from outside the crew. The main duty SHALL be make.
 - **THEN** every spec and screen uses these eight words with the same meanings
 - **AND** World Crew is a template of these words, including lead and speak duties,
   rather than a separate model or a special way-of-working field
+
+### Requirement: One vocabulary entry for the unsettled word
+
+World SHALL retain Work as the current word. Its label and `work` token SHALL
+have one shared vocabulary entry consumed by definitions, commands, help, skills
+and every surface. Views and adapters SHALL NOT define their own synonym or
+require a rename now; changing the name later SHALL have one vocabulary owner.
+
+#### Scenario: The same work is opened through different entry points
+- **WHEN** a definition, CLI help, palette, skill or crew screen names Work
+- **THEN** each uses the shared entry's current label/token, with no separate
+  per-surface copy of the name; durable identifiers remain unchanged
 
 ### Requirement: One owner for each crew fact
 
@@ -65,6 +77,13 @@ bindings and grant evidence. Importing SHALL neither execute nor grant authority
 - **THEN** it validates without extra fields or concrete role bindings
 - **AND** adding a model, agent, project, way-of-working or unknown nested key is
   an error naming its path, with no partial saved crew or effect
+
+#### Scenario: Definition omits the speaker
+- **WHEN** a valid maker/checker definition has no duties.speak key
+- **THEN** it validates, saves and starts with explicit bindings and owner grant
+  without a speaker, a speak Duty or an invented default speaker
+- **AND** frozen text retains the omission; adding speak with an undeclared role
+  still fails reference validation
 
 #### Scenario: Definition contains instructions or executable text
 - **WHEN** imported text includes a command in a description, a YAML tag, duplicate
@@ -202,17 +221,32 @@ and estimates SHALL be labelled separately.
   question asks the owner; estimates never claim to cap provider billing
 - **AND** a fresh owner grant, not a crew rule edit, is needed to raise the limit
 
-### Requirement: Speaker is the default contact
+### Requirement: Speaker is optional and records explain the crew
 
-World SHALL route default crew contact to its current speaker, allow contact
-with any member and tell the speaker about that contact. Visibility and mandate
-rules SHALL govern disclosed content; a speaker notification SHALL NOT leak
-restricted text or grant authority to speak or act for another crew.
+A crew SHALL be valid without a speaker. The manager (authorized owner or lead)
+SHALL read the crew's permitted log and Records to see what happened and contact
+the speaker only when needed. Reading SHALL send nothing. When present, the
+speaker SHALL be the default contact, not a required intermediary. World SHALL
+allow direct member contact and tell the speaker if one is bound, respecting
+visibility and mandate without granting extra authority.
 
 #### Scenario: Owner contacts a researcher directly
-- **WHEN** a message is addressed to a non-speaker member
+- **WHEN** a message is addressed to a non-speaker member and a speaker is bound
 - **THEN** it reaches that member through World and the speaker gets a linked
   contact Record, with only the content the speaker is allowed to see
+
+#### Scenario: Manager reviews a crew without a speaker
+- **WHEN** the manager opens a crew whose speaker is explicitly absent
+- **THEN** every surface and the CLI show its permitted log, Records, work and
+  waits without requiring a speaker or sending a message
+- **AND** direct contact reaches the selected member and adds an attributable
+  contact Record without a speaker wake, fallback recipient or blocked work
+
+#### Scenario: Manager reads before deciding to contact the speaker
+- **WHEN** a crew has a speaker and its manager reads the log or Records
+- **THEN** no contact, notification, wake or new Run is created by that read
+- **AND** an explicit contact request uses the speaker by default or a selected
+  member; restricted content is never exposed through the notification
 
 ### Requirement: Quiet rules and recoverable outside changes
 
@@ -229,19 +263,55 @@ deduplication or reconciliation; ambiguous effects SHALL remain uncertain.
 - **AND** reprocessing its event or timer neither creates a new Action reference
   nor a second wake occurrence; an unchanged tick adds no rows or revisions
 
+### Requirement: Ordinary restarts continue from durable records
+
+On restart with verified installation continuity, World SHALL recover each crew
+from committed state and Records without pausing it or requiring a new owner
+grant. Explicit pauses SHALL persist. World SHALL reconcile unresolved effects
+and Runs before dependent dispatch, preserve occurrence identities and revalidate
+current authority and runtime qualification. Uncertainty SHALL block only the
+affected actions, never trigger a blanket restart pause or guessed retry.
+
+#### Scenario: Active crew survives a service restart
+- **WHEN** World restarts on the same verified installation with an active crew,
+  a held Run and a committed unsent result wake
+- **THEN** the crew stays active under its existing grant, keeps the same holder,
+  Run and attempt, and reconciles before dispatching the qualified pending wake
+- **AND** no owner resume, fresh grant, duplicate Run or duplicate wake occurrence
+  is required; another ready crew can continue independently
+
+#### Scenario: Uncertain action does not pause other crews
+- **WHEN** restart finds an action with a possible effect but no receipt, while
+  another crew has a safely dispatchable committed wake
+- **THEN** the uncertain action waits for source observation without replay on
+  a guess, and the other crew's wake proceeds after its own checks
+
+#### Scenario: Explicit pause survives a restart
+- **WHEN** the owner paused a crew before the service stopped
+- **THEN** restart preserves its pause and attribution; recovery may observe its
+  Runs but sends nothing until the owner resumes that crew
+
 ### Requirement: Copied databases start paused
 
 Copying or restoring a database SHALL NOT copy authority to operate crews there.
 On a different or unprovable installation identity crews SHALL remain paused,
 including timed rules and pending wakes, until the owner explicitly activates
-them there with a fresh grant. Ordinary restart on the same installation SHALL
-reconcile existing runs before admitting work.
+them there with a fresh grant. A database row, service incarnation or copied
+credential alone SHALL NOT prove installation continuity.
 
 #### Scenario: Database copied while a duty is active
 - **WHEN** a second installation opens the copied data with identical crew and run IDs
 - **THEN** every crew is paused there, nothing is sent or started, and the owner
   sees the copied origin and pending reconciliation before choosing activation
 - **AND** unknown installation continuity never silently refreshes a grant
+
+#### Scenario: Copy includes the whole data folder
+- **WHEN** a database and its credentials are copied to a different host or
+  physical data location, or the database file is replaced from a backup
+- **THEN** World detects changed installation evidence before dispatch and keeps
+  copied crews, pending wakes and timed rules paused until owner activation
+- **AND** unavailable continuity evidence is unknown and requires activation;
+  it is not a reason to pause verified unchanged crews on ordinary restarts
 
 ### Requirement: One action and ability list
 

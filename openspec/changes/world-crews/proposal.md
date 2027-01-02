@@ -13,6 +13,10 @@ crews. World Crew (#2007) must be its first template, rather than another model.
   publish waits once through World for every view.
 - Define `crew/1`, 21 ordinary creation settings, role bindings, owner-granted
   mandates, exact-version independent checks, limits and channel authority.
+- Make the speaker optional; managers read the log and Records first and contact
+  a speaker only when needed. Keep Work in one shared vocabulary entry.
+- Recover active crews after ordinary restart from durable records without a
+  new grant; require owner activation for copied or unprovable installations.
 - Start with automatic wakes only. Automatic starts and admission at limits are
   later, separately enabled per crew, after three different crews share the UI.
 - Propose existing-database storage, result protection, commands in #1971's shared

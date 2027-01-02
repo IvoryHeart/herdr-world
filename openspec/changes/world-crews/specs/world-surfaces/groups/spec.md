@@ -35,3 +35,11 @@ Town, Board and Desk SHALL open the same crew rather than a second roster.
   qualified availability, work and waits, and the phone supports detail and Back
 - **AND** a foreign read-only crew opens in the same detail with unsupported
   controls disabled and their source's reason visible
+
+#### Scenario: Crew detail without a speaker
+- **WHEN** an authorized manager opens a crew with no speaker through Groups,
+  Town, Board, Desk, phone or CLI
+- **THEN** the same permitted log and Records explain what happened, alongside
+  work and waits, with no required speaker or automatic contact
+- **AND** an absent speaker is distinct from an unreported outside speaker;
+  selecting a member for explicit contact remains available when supported
