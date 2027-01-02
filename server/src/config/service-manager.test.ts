@@ -220,6 +220,10 @@ describe("service commands", () => {
     expect(logs.join("\n")).not.toContain(token);
     expect(logs).toContain("Open: http://localhost:8787");
     expect(logs).toContain("LAN: http://192.0.2.23:8787");
+    // It says plainly that World listens on the network, and how to undo it.
+    expect(logs).toContain(
+      `World answers on your network too; every device must sign in. To keep it on this computer only, set HOST=127.0.0.1 in ${configPath} and run \`herdr-world service restart\`.`,
+    );
     expect(logs).toContain(
       "Sign in: run `herdr-world open` on this computer, or `herdr-world pair` for a phone.",
     );

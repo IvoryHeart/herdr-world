@@ -17,8 +17,10 @@
   QR code, sent in the URL fragment so it never reaches logs) and a 6-digit
   code, both stored as digests, both ending at first use or after two
   minutes. Five wrong codes end the digits (the QR stays valid); a new pairing
-  ends the last one. Wrong codes count per client (five failures, then a five-minute
-  cooldown) and globally (30 tries a minute). A browser that is already signed in and reopens a spent
+  ends the last one. Wrong codes count per code, never against the client's
+  address, so one person behind a proxy never pauses everyone and a new code
+  works at once; tries are rate-limited per client (20 a minute) and globally
+  (30 a minute). A browser that is already signed in and reopens a spent
   link (a reload) stays signed in as the same device.
 - **Chosen password.** Argon2id (m=19 MiB, t=2) in `sign-in.json`; setting,
   changing or removing it signs out every device, the asking one included,
