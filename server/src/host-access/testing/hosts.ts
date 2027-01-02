@@ -43,6 +43,25 @@ export function shTestHost(env: Environment) {
   return { shell, lines };
 }
 
+/**
+ * World's own computer: its environment is the given one, and every program
+ * it starts is kept in `programs`, so a read can be shown to start none.
+ */
+export function ownComputerTestHost(env: Environment) {
+  const programs: string[][] = [];
+  const shell: HostShell = {
+    route: "command",
+    windows: false,
+    async exec(argv, _timeoutMs, input) {
+      programs.push(argv);
+      return (await spawn(argv, env, input))!;
+    },
+    variables: async (names) =>
+      Object.fromEntries(names.map((name) => [name, env[name]])),
+  };
+  return { shell, programs };
+}
+
 /** hc's host-file methods, as World calls them through `hostFiles`. */
 export function coreTestFiles(env: Environment) {
   const argvs: string[][] = [];

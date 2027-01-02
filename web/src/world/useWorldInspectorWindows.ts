@@ -562,6 +562,8 @@ export function inspectorInitialDock(
   saved: FloatingTerminalDock | null,
   savedDock: SnapDock | null,
 ): SnapDock | undefined {
+  // Code keeps the workbench readable beside its windows (#1942).
+  if (view === "code") return { width: TOWN_DOCK_WIDTH, upToHalf: true };
   if (view !== "town") return undefined;
   if (savedDock && (saved === "left" || saved === "right")) return savedDock;
   return saved ? undefined : { width: TOWN_DOCK_WIDTH, upToHalf: true };

@@ -1,5 +1,12 @@
-import { processFileEvidence, processId } from "./process-file-evidence";
-import { shTestHost } from "../host-access/testing/hosts";
+import {
+  boundedProcessFiles,
+  localProcessFiles,
+  PROCESS_FILE_TIMEOUT_MS,
+  processFileEvidence,
+  processId,
+  type ProcessFiles,
+} from "./process-file-evidence";
+import { ownComputerTestHost, shTestHost } from "../host-access/testing/hosts";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   mkdtempSync,
@@ -111,66 +118,131 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-describe.skipIf(process.platform !== "linux")(
-  "the host command on Linux",
-  () => {
-    async function run(pid: number, config: string) {
-      const stdout = await processFileEvidence(
-        shTestHost({ HOME: config, CLAUDE_CONFIG_DIR: config }).shell,
-      ).claudeRecord(pid);
-      return { code: stdout.endsWith("\n") ? 44 : 0, stdout };
-    }
-
-    test("binds the record to the live process, whatever its name", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "claude-process-"));
-      scratch.push(dir);
-      mkdirSync(join(dir, "sessions"));
-      // A process name with spaces and ")" must not shift the start-time field.
-      // The kernel names the process after the executed file, so link a
-      // program that ignores its own name: multicall coreutils such as
-      // uutils refuse to run `sleep` under another name. The shell blocks on
-      // its open stdin until the test kills it.
-      const odd = join(dir, "a) b c");
-      symlinkSync(Bun.which("sh")!, odd);
-      const child = Bun.spawn([odd, "-c", "printf 'ready\n'; read line"], {
-        stdin: "pipe",
-        stdout: "pipe",
+for (const own of [false, true])
+  describe.skipIf(process.platform !== "linux")(
+    own ? "World's own file calls on Linux" : "the host command on Linux",
+    () => {
+      const programs: string[][] = [];
+      afterEach(() => {
+        // World's own computer answers without starting a program.
+        if (own) expect(programs.splice(0)).toEqual([]);
       });
-      children.push(child);
-      // Spawn can return before exec: wait for the renamed shell itself.
-      const ready = child.stdout.getReader();
-      expect(new TextDecoder().decode((await ready.read()).value)).toBe(
-        "ready\n",
+      async function run(pid: number, config: string) {
+        const env = { HOME: config, CLAUDE_CONFIG_DIR: config };
+        const host = own ? ownComputerTestHost(env) : null;
+        const stdout = await (host
+          ? processFileEvidence(host.shell, localProcessFiles)
+          : processFileEvidence(shTestHost(env).shell)
+        ).claudeRecord(pid);
+        if (host) programs.push(...host.programs);
+        return { code: stdout.endsWith("\n") ? 44 : 0, stdout };
+      }
+
+      test("binds the record to the live process, whatever its name", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "claude-process-"));
+        scratch.push(dir);
+        mkdirSync(join(dir, "sessions"));
+        // A process name with spaces and ")" must not shift the start-time field.
+        // The kernel names the process after the executed file, so link a
+        // program that ignores its own name: multicall coreutils such as
+        // uutils refuse to run `sleep` under another name. The shell blocks on
+        // its open stdin until the test kills it.
+        const odd = join(dir, "a) b c");
+        symlinkSync(Bun.which("sh")!, odd);
+        const child = Bun.spawn([odd, "-c", "printf 'ready\n'; read line"], {
+          stdin: "pipe",
+          stdout: "pipe",
+        });
+        children.push(child);
+        // Spawn can return before exec: wait for the renamed shell itself.
+        const ready = child.stdout.getReader();
+        expect(new TextDecoder().decode((await ready.read()).value)).toBe(
+          "ready\n",
+        );
+        ready.releaseLock();
+        const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8");
+        const start = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]!;
+        expect(stat).toContain("(a) b c)");
+
+        expect((await run(child.pid, dir)).code).toBe(44);
+
+        const file = join(dir, "sessions", `${child.pid}.json`);
+        writeFileSync(file, record({ pid: child.pid, procStart: start }));
+        const live = await run(child.pid, dir);
+        expect(live.code).toBe(0);
+        expect(claudeProcessSession(child.pid, live.stdout)).toBe(SESSION);
+
+        // The same pid with another start time: a previous agent's record.
+        writeFileSync(file, record({ pid: child.pid, procStart: `${start}1` }));
+        expect(
+          claudeProcessSession(child.pid, (await run(child.pid, dir)).stdout),
+        ).toBeNull();
+
+        // The agent exits; its record stays behind and names nothing.
+        writeFileSync(file, record({ pid: child.pid, procStart: start }));
+        child.kill();
+        await child.exited;
+        const gone = await run(child.pid, dir);
+        expect(gone.code).toBe(0);
+        expect(claudeProcessSession(child.pid, gone.stdout)).toBeNull();
+      });
+
+      // A command reader's `head` times out here after 3000 ms; World's own
+      // read must not wait for a writer that never comes.
+      test.skipIf(!own)(
+        "a FIFO in place of the record answers without waiting for a writer",
+        async () => {
+          const dir = mkdtempSync(join(tmpdir(), "claude-process-"));
+          scratch.push(dir);
+          mkdirSync(join(dir, "sessions"));
+          const fifo = join(dir, "sessions", `${process.pid}.json`);
+          expect(Bun.spawnSync(["mkfifo", "--", fifo]).exitCode).toBe(0);
+          const stalled = await run(process.pid, dir);
+          expect(claudeProcessSession(process.pid, stalled.stdout)).toBeNull();
+        },
       );
-      ready.releaseLock();
-      const stat = readFileSync(`/proc/${child.pid}/stat`, "utf8");
-      const start = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]!;
-      expect(stat).toContain("(a) b c)");
+    },
+  );
 
-      expect((await run(child.pid, dir)).code).toBe(44);
+test("every own-computer file call keeps the 3000 ms command deadline", async () => {
+  const pending: { delay: number; run(): void; cancelled: boolean }[] = [];
+  const scheduler = {
+    schedule(run: () => void, delay: number) {
+      const timer = { delay, run, cancelled: false };
+      pending.push(timer);
+      return { cancel: () => void (timer.cancelled = true) };
+    },
+  };
+  const never = () => new Promise<never>(() => {});
+  const stalled: ProcessFiles = {
+    read: never,
+    descriptors: never,
+    regular: never,
+    link: never,
+    paths: () => ["/config"],
+  };
+  const files = boundedProcessFiles(stalled, scheduler);
+  const answers = Promise.all([
+    files.read("/config/sessions/4242.json", 10),
+    files.descriptors(4242),
+    files.regular("/proc/4242/fd/7"),
+    files.link("/proc/4242/fd/7"),
+  ]);
+  expect(pending.map((timer) => timer.delay)).toEqual(
+    Array(4).fill(PROCESS_FILE_TIMEOUT_MS),
+  );
+  for (const timer of pending.splice(0)) timer.run();
+  // Each stalled call answers as an unreadable file did.
+  expect(await answers).toEqual([null, null, false, null]);
 
-      const file = join(dir, "sessions", `${child.pid}.json`);
-      writeFileSync(file, record({ pid: child.pid, procStart: start }));
-      const live = await run(child.pid, dir);
-      expect(live.code).toBe(0);
-      expect(claudeProcessSession(child.pid, live.stdout)).toBe(SESSION);
-
-      // The same pid with another start time: a previous agent's record.
-      writeFileSync(file, record({ pid: child.pid, procStart: `${start}1` }));
-      expect(
-        claudeProcessSession(child.pid, (await run(child.pid, dir)).stdout),
-      ).toBeNull();
-
-      // The agent exits; its record stays behind and names nothing.
-      writeFileSync(file, record({ pid: child.pid, procStart: start }));
-      child.kill();
-      await child.exited;
-      const gone = await run(child.pid, dir);
-      expect(gone.code).toBe(0);
-      expect(claudeProcessSession(child.pid, gone.stdout)).toBeNull();
-    });
-  },
-);
+  // A call that answers in time cancels its deadline.
+  const quick = boundedProcessFiles(
+    { ...stalled, read: async () => "record" },
+    scheduler,
+  );
+  expect(await quick.read("/config/sessions/4242.json", 10)).toBe("record");
+  expect(pending.map((timer) => timer.cancelled)).toEqual([true]);
+});
 
 test("an SSH host runs the same command through its login shell", async () => {
   const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;

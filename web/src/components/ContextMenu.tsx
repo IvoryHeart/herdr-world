@@ -88,15 +88,18 @@ export function ContextMenu({
   pinnedWorkspaceKeys,
   onPinnedChange,
   onBrowseFiles,
+  onOpenInCode,
   onReviewChanges,
   onClose,
   workspaces: hostWorkspaces,
+  codeOnly = false,
 }: {
   state: ContextMenuState | null;
   reviewStatus?: PullRequestSummary;
   pinnedWorkspaceKeys: ReadonlySet<string>;
   onPinnedChange: (workspace: Workspace, pinned: boolean) => void;
   onBrowseFiles?: (workspace: Workspace) => void;
+  onOpenInCode?: (workspace: Workspace) => void;
   onReviewChanges?: (workspace: Workspace) => void;
   onClose: () => void;
   /**
@@ -105,6 +108,11 @@ export function ContextMenu({
    * connection's session is focused.
    */
   workspaces?: Workspace[];
+  /**
+   * A room World can't change through this tree (a herdr-core room in the
+   * navigator): the menu offers only Open in Code, no runtime change.
+   */
+  codeOnly?: boolean;
 }) {
   const store = useOperationalStore();
   const workspaceColors = useContext(WorkspaceColorContext);
@@ -329,6 +337,10 @@ export function ContextMenu({
       action: () => onReviewChanges?.(w),
     },
   ];
+  const openInCodeItems: Item[] = onOpenInCode
+    ? [{ label: "Open in Code", action: () => onOpenInCode(w) }]
+    : [];
+  inspectItems.push(...openInCodeItems);
   const review = workspacePullRequest(reviewStatus);
   if (review) {
     inspectItems.push({
@@ -450,27 +462,34 @@ export function ContextMenu({
       });
     },
   });
-  const groups: ItemGroup[] = remote
+  const groups: ItemGroup[] = codeOnly
     ? [
         {
-          label: state.source!.serverLabel,
-          items: [
-            {
-              label: "Open workspace",
-              action: () => {
-                void openServerSession(state.source!, w.workspace_id);
-              },
-            },
-          ],
+          label: "Inspect",
+          items: openInCodeItems,
         },
       ]
-    : [
-        { label: "Inspect", items: inspectItems },
-        { label: "Organize", items: organizeItems },
-        { label: "Worktrees", items: worktreeItems },
-        { label: "Source control", items: sourceControlItems },
-        { label: "Close", items: closeItems, danger: true },
-      ].filter((group) => group.items.length > 0);
+    : remote
+      ? [
+          {
+            label: state.source!.serverLabel,
+            items: [
+              {
+                label: "Open workspace",
+                action: () => {
+                  void openServerSession(state.source!, w.workspace_id);
+                },
+              },
+            ],
+          },
+        ]
+      : [
+          { label: "Inspect", items: inspectItems },
+          { label: "Organize", items: organizeItems },
+          { label: "Worktrees", items: worktreeItems },
+          { label: "Source control", items: sourceControlItems },
+          { label: "Close", items: closeItems, danger: true },
+        ].filter((group) => group.items.length > 0);
 
   const style: React.CSSProperties = {
     position: "fixed",
@@ -525,7 +544,7 @@ export function ContextMenu({
             ))}
           </div>
         ))}
-        {workspaceColors ? (
+        {workspaceColors && !codeOnly ? (
           <div className="context-menu-colors">
             <ColorSwatches
               palette={workspaceColors.palette}

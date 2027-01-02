@@ -215,8 +215,60 @@ test("real HOME preflight failures retry beyond six attempts then recover withou
   }
 });
 
+test("real HOME authentication failures back off to the cap and Reconnect retries immediately", async () => {
+  let locked = true;
+  const f = await fixture(() =>
+    locked
+      ? { code: 255, stderr: "Permission denied (publickey)." }
+      : { code: 0 },
+  );
+  try {
+    await f.service.startConfigured();
+    const healthy = f.manager.readyRuntimeLease("healthy")!;
+    const delays = [
+      15_000, 30_000, 60_000, 120_000, 150_000, 150_000, 150_000, 150_000,
+    ];
+    for (let index = 0; index < delays.length; index++) {
+      expect(f.timers).toHaveLength(index + 1);
+      expect(f.timers[index]!.delayMs).toBe(delays[index]!);
+      expect(f.manager.status("remote")).toMatchObject({
+        state: "reconnecting",
+        retry_at: expect.any(Number),
+      });
+      expect(f.attempts()).toBe(index + 1);
+      expect(f.forwards()).toBe(0);
+      if (index < delays.length - 1) {
+        f.timers[index]!.callback();
+        await waitUntil(() => f.timers.length === index + 2);
+      }
+    }
+
+    const capped = f.timers.at(-1)!;
+    await expect(f.service.connect("remote")).rejects.toThrow(
+      "authentication failed",
+    );
+    expect(capped.cancelled).toBe(true);
+    expect(f.attempts()).toBe(delays.length + 1);
+    expect(f.timers).toHaveLength(delays.length + 1);
+    expect(f.timers.at(-1)!.delayMs).toBe(15_000);
+    capped.callback();
+    expect(f.attempts()).toBe(delays.length + 1);
+
+    locked = false;
+    f.timers.at(-1)!.callback();
+    await waitUntil(() => f.manager.status("remote").state === "ready");
+    expect(f.attempts()).toBe(delays.length + 2);
+    expect(f.forwards()).toBe(1);
+    expect(f.manager.status("remote").retry_at).toBeUndefined();
+    expect(healthy.isCurrent()).toBe(true);
+    expect(f.manager.currentRuntime("healthy")).toBe(healthy.runtime);
+    expect(f.runtimes.get("healthy")).toHaveLength(1);
+  } finally {
+    await f.close();
+  }
+});
+
 test.each([
-  ["authentication", { code: 255, stderr: "Permission denied (publickey)." }],
   ["host-key", { code: 255, stderr: "Host key verification failed." }],
   ["unknown-exit", { code: 7, stderr: "Connection timed out" }],
   ["invalid-home", { code: 0, stdout: "relative-path" }],
