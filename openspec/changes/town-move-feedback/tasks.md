@@ -2,6 +2,7 @@
 
 - [x] 1.1 Read a command's host at once after its acknowledgement and publish without other hosts. Verify in `server/src/service/world-move-read.test.ts`.
 - [x] 1.2 Send a waiting aggregate reply when a command settles. Verify in `server/src/service/world-move-read.test.ts`.
+- [x] 1.3 Publish a host's topology without waiting for its agents' transcripts. Verify in `server/src/world/late-facts.test.ts` and `server/src/world/host-read.test.ts`.
 
 ## 2. Town
 

@@ -5,7 +5,8 @@ import {
   enrichActivityList,
   type AgentActivityEntry,
 } from "../../../shared/agentActivity";
-import type { Clock } from "../service/ports";
+import type { Clock, Scheduler } from "../service/ports";
+import { inTime } from "./late-facts";
 
 /** The host generation an activity reading belongs to. */
 export type ActivityOwner = {
@@ -101,9 +102,17 @@ export class AgentActivityCache {
     raw: T,
     read: () => Promise<unknown>,
     isCurrent: () => boolean,
+    /** Take the last reading when a new one takes longer than a host read waits. */
+    scheduler?: Scheduler,
   ): Promise<T> {
     if (!isCurrent()) return (await read()) as T;
-    const enriched = await this.enrichReading(owner, raw, read, isCurrent);
+    const enriched = await this.enrichReading(
+      owner,
+      raw,
+      read,
+      isCurrent,
+      scheduler,
+    );
     return isCurrent()
       ? this.withMaximum(owner.connection_id, enriched)
       : enriched;
@@ -114,6 +123,7 @@ export class AgentActivityCache {
     raw: T,
     read: () => Promise<unknown>,
     isCurrent: () => boolean,
+    scheduler?: Scheduler,
   ): Promise<T> {
     const key = keyOf(owner);
     let state = this.readings.get(key);
@@ -123,7 +133,7 @@ export class AgentActivityCache {
     if (state.pending && state.pending.epoch !== state.epoch) {
       // A previous hold's work must drain before a replacement reading starts.
       await state.pending.promise.catch(() => {});
-      return this.enrichReading(owner, raw, read, isCurrent);
+      return this.enrichReading(owner, raw, read, isCurrent, scheduler);
     }
     if (!state.pending) {
       const epoch = state.epoch;
@@ -142,6 +152,10 @@ export class AgentActivityCache {
         });
       state.pending = { epoch, promise };
     }
-    return enrichActivityList(raw, await state.pending.promise);
+    const last = state.cached?.entries;
+    const entries = last
+      ? ((await inTime(scheduler, state.pending.promise)) ?? last)
+      : await state.pending.promise;
+    return enrichActivityList(raw, entries);
   }
 }

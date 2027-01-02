@@ -103,8 +103,21 @@ export function watchPublishedHosts<
     hostReader<Runtime>({
       tui: (id) => hosts.has(id),
       activity: deps.activity,
+      scheduler: deps.scheduler,
+      // Agents' turn times that came after their host's read.
+      late(id) {
+        snapshots.expire(id);
+        if (deps.watching()) void reread().catch(() => {});
+      },
     }),
   );
+  /** Reads what is due; announces a revision only when it advanced. */
+  const reread = async () => {
+    const before = snapshots.currentRevision();
+    await snapshots.reread();
+    if (snapshots.currentRevision() !== before)
+      deps.announce(snapshots.currentRevision());
+  };
   const watch = new HostWatch({
     scheduler: deps.scheduler,
     watching: deps.watching,

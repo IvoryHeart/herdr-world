@@ -18,3 +18,10 @@
 .town-toast-action:focus-visible {
   background: var(--town-glass-fill-hover, rgba(255, 255, 255, 0.12));
 }
+
+/* Zen hangs its controls from the top edge, over the town: notes start below. */
+@media (min-width: 641px) {
+  .world-foundation-shell[data-zen] .town-toasts {
+    top: 46px;
+  }
+}
