@@ -54,7 +54,9 @@ test("unknown pane locations ask the user to check both rooms", () => {
     topology: [],
   };
   expect(townMoveResult(outcome)).toBe("uncertain");
-  expect(townMoveNotice("Desk", outcome, "t1")).toContain("Check both rooms");
+  const notice = townMoveNotice("Desk", outcome, "t1", "Target");
+  expect(notice).toStartWith("Unknown where Desk is now:");
+  expect(notice).toContain("Check both rooms");
 });
 
 // Town's order verbs send World `order` commands (world-one-object 9.2):

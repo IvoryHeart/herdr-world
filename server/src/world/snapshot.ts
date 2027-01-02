@@ -59,6 +59,8 @@ import {
 const MAX_CONCURRENT_CONNECTIONS = 4;
 const SNAPSHOT_RESPONSE_DEADLINE_MS = 20_000;
 const SNAPSHOT_FRESH_MS = 15_000;
+/** Reads in a row after a change while newer changes keep fencing them out. */
+const MAX_READS_AFTER_CHANGE = 20;
 
 type RuntimeWithOperations = { operations: RuntimeReader };
 
@@ -90,6 +92,7 @@ type HostWork<Runtime> = {
   status: WorldRuntimeStatus;
   lease: RuntimeLease<Runtime>;
   priorities: readonly WorldSnapshotPriority[];
+  /** The host's epoch and activity as the read began; set when it runs. */
   invalidationVersion: number;
   activityVersion: number;
   /** Order of the read's start across the service; set when it runs. */
@@ -122,6 +125,8 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   /** Per host, the newest read applied to the cache (the epoch fence). */
   private readonly lastApplied = new Map<string, number>();
   private admittedReadHook?: (read: AdmittedRead) => boolean;
+  /** Replies still waiting for hosts that a settled command sends off. */
+  private readonly settleReleases = new Set<() => void>();
   private publication?: WorldPublication;
   private lastPriorities: readonly WorldSnapshotPriority[] = [];
   private readHost: HostReader<Runtime> = (lease) =>
@@ -238,11 +243,42 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     return this.revision;
   }
 
+  /**
+   * Read this host until a read that began after its last change is applied;
+   * true when one was. A read already running began before the change and is
+   * kept out by the epoch fence, so another follows it at once: no browser
+   * has to ask, and no other host is waited for.
+   */
+  async readAfterChange(connectionId: string): Promise<boolean> {
+    const changed = this.epoch(connectionId);
+    for (let reads = 0; reads < MAX_READS_AFTER_CHANGE; reads++) {
+      const status = this.registry.list().find(({ id }) => id === connectionId);
+      const work = status && this.workFor(status, this.lastPriorities, true);
+      if (!work) return false;
+      if ("error" in (await work.promise)) return false;
+      const applied = this.cache.get(connectionId);
+      if (
+        applied?.generation === work.lease.generation &&
+        applied.epoch >= changed
+      )
+        return true;
+    }
+    return false;
+  }
+
   waitForRevision(after: number, ms: number, signal?: AbortSignal) {
     return this.waiters.wait(after, ms, signal);
   }
 
-  async snapshot(params?: unknown): Promise<WorldSnapshotResult> {
+  /**
+   * `untilSettled`: a command settling meanwhile ends the wait for the other
+   * hosts, so its outcome never waits for a slow one. Each such host keeps
+   * its newest read, and its late result asks browsers to read again.
+   */
+  async snapshot(
+    params?: unknown,
+    options: { untilSettled?: boolean } = {},
+  ): Promise<WorldSnapshotResult> {
     parseObservationBase(params);
     const {
       priorities: requestedPriorities,
@@ -322,6 +358,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
     }
 
     let accepting = true;
+    let released = false;
     const observations = statuses.map(async (status) => {
       if (completed.has(status.id)) return;
       const hostWork = work.get(status.id);
@@ -330,19 +367,37 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
         : this.fallback(status);
       if (accepting) completed.set(status.id, connection);
     });
-    await settleSnapshotObservations(
-      observations,
-      this.scheduler,
-      this.responseDeadlineMs,
-      () => {
-        accepting = false;
-      },
-    );
+    const settled = Promise.withResolvers<void>();
+    const release = () => {
+      released = true;
+      settled.resolve();
+    };
+    if (options.untilSettled) this.settleReleases.add(release);
+    try {
+      await settleSnapshotObservations(
+        [Promise.race([Promise.all(observations), settled.promise])],
+        this.scheduler,
+        this.responseDeadlineMs,
+        () => {
+          accepting = false;
+        },
+      );
+    } finally {
+      this.settleReleases.delete(release);
+    }
     const gathered = statuses.map((status) => {
       const connection = completed.get(status.id);
       if (connection) return connection;
       const hostWork = work.get(status.id);
       if (hostWork) hostWork.late = true;
+      const cached = this.cache.get(status.id);
+      if (
+        released &&
+        hostWork &&
+        cached?.generation === hostWork.lease.generation &&
+        this.current(hostWork)
+      )
+        return this.live(status, cached.raw, priorities, cached.readNumber);
       return this.fallback(status, "observation deadline exceeded");
     });
     // Read own values after taking the revision, then join the newest host
@@ -590,6 +645,9 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
   private async runWork(work: HostWork<Runtime>) {
     const observedAt = this.now();
     work.readNumber = ++this.readNumber;
+    // The read begins here, however long it was queued.
+    work.invalidationVersion = this.invalidations.epoch(work.status.id);
+    work.activityVersion = this.invalidations.activity(work.status.id);
     let outcome: HostOutcome;
     try {
       const before = this.cache.get(work.status.id);
@@ -675,6 +733,7 @@ export class WorldSnapshotService<Runtime extends RuntimeWithOperations> {
             snapshot,
           }) === true;
         if (changed || settled) this.revision += 1;
+        if (settled) for (const release of this.settleReleases) release();
         if (work.late && changed) {
           this.queueLateInvalidation(work.status.id, work.lease.generation);
         }

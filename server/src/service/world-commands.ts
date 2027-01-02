@@ -876,9 +876,11 @@ export function composeWorldCommands(deps: {
     acknowledged(id, generation) {
       deps.invalidate(id, generation);
       const epoch = deps.snapshots.epoch(id);
-      // Read again now, so the outcome does not wait for a browser to ask.
+      // Read again now, so the outcome does not wait for a browser to ask,
+      // for a read already running or for another host; then tell browsers.
       void deps.snapshots
-        .snapshot({ priority_connection_ids: [id] })
+        .readAfterChange(id)
+        .then((read) => read && deps.publish())
         .catch((error) => deps.log(`World command read failed: ${error}`));
       return epoch;
     },

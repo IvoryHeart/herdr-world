@@ -45,7 +45,7 @@ function drawTownSearch(
   // No match leaves Town as it is: "No matches" says so.
   const search = state.search;
   if (!search?.keys.size) return;
-  for (const building of layout.buildings) {
+  for (const building of search.moved ? [] : layout.buildings) {
     if (!search.hosts.has(building.hostKey))
       fxLayer
         .rect(

@@ -79,6 +79,8 @@ export type TownSearchLight = {
    * (TownLensSearch.tsx), so they read above the lens. The canvas dims.
    */
   overLens?: boolean;
+  /** A desk just moved here: it is marked, and nothing else dims. */
+  moved?: boolean;
 };
 
 /** A world-pixel rectangle. */

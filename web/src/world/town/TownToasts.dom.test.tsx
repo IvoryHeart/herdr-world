@@ -61,10 +61,12 @@ if (process.env.TOWN_TOASTS_DOM_TEST !== "1") {
     };
     let townRenders = 0;
     let toast!: ReturnType<typeof useTownToasts>["toast"];
+    let progress!: ReturnType<typeof useTownToasts>["progress"];
     const Town = () => {
       townRenders += 1;
       const toasts = useTownToasts(NO_TRACE);
       toast = toasts.toast;
+      progress = toasts.progress;
       return toasts.view;
     };
     const host = document.createElement("div");
@@ -101,6 +103,23 @@ if (process.env.TOWN_TOASTS_DOM_TEST !== "1") {
     expect(shown()).toEqual(["!Move failed"]);
     await act(async () => advance(6_000));
     expect(shown()).toEqual([]);
+    expect(townRenders).toBe(1);
+
+    // A move still going on keeps its note, however long and whatever else
+    // is said, until it ends.
+    let ended!: () => void;
+    await act(async () => {
+      ended = progress("Moving Desk to Target…");
+      for (const name of ["a", "b", "c", "d"]) toast("ok", name);
+    });
+    expect(shown()).toEqual(["…Moving Desk to Target…", "✓b", "✓c", "✓d"]);
+    await act(async () => advance(60_000));
+    expect(shown()).toEqual(["…Moving Desk to Target…"]);
+    await act(async () => {
+      toast("ok", "Desk moved to Target");
+      ended();
+    });
+    expect(shown()).toEqual(["✓Desk moved to Target"]);
     expect(townRenders).toBe(1);
 
     await act(async () => root.unmount());

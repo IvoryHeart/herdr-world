@@ -21,7 +21,7 @@ import type { WorldObject } from "../worldObject";
 import type { DeskPins } from "../deskPins";
 import { saveDeskPinOrder } from "../useDeskPins";
 import { TownChooser } from "./TownChooser";
-import type { TownToast } from "./TownToasts";
+import type { TownProgress, TownToast } from "./TownToasts";
 import { townDeskColorTarget } from "./townModel";
 import { roomSpotsByRuntime, saveRoomSpots } from "./townRoomPins";
 import type { TownRoomPlacement } from "./townRoomPlace";
@@ -64,6 +64,11 @@ export function townMoveActions({
   agentByKey,
   roomForKey,
   toast,
+  progress = (text) => {
+    toast("ok", text);
+    return () => {};
+  },
+  showMoved,
   trace,
   joinSeats = sharedTownJoinSeats(),
 }: {
@@ -83,6 +88,10 @@ export function townMoveActions({
   agentByKey: { get(key: string): { agent: OfficeAgent } | undefined };
   roomForKey(roomKey: string | null): OfficeRoom | null;
   toast: TownToast;
+  /** The note of a move still going on. */
+  progress?: TownProgress;
+  /** Show a desk moved to this room: its tab's new ID there. */
+  showMoved?(room: OfficeRoom, tabId: string): void;
   trace: ViewTrace;
   /** Where Town seats a desk that joins a team. */
   joinSeats?: TownJoinSeats;
@@ -93,14 +102,34 @@ export function townMoveActions({
     label: string,
     outcome: TownMoveOutcome,
     sourceTab: string,
+    where?: string,
   ) => {
     if (DEVTOOLS) trace.record("move", { label, status: outcome.status });
     toast(
       // A move that left something behind reads as a problem to look at.
       outcome.status === "moved" && !outcome.message ? "ok" : "error",
-      townMoveNotice(label, outcome, sourceTab),
+      townMoveNotice(label, outcome, sourceTab, where),
     );
     return townMoveResult(outcome);
+  };
+  /** Why `label` cannot move now, said at once: a drop never just fails. */
+  const notNow = (label: string | undefined, seen: boolean) => {
+    const moving = movingKey
+      ? (deskForKey(movingKey)?.displayLabel ??
+        agentByKey.get(movingKey)?.agent.displayLabel ??
+        roomForKey(movingKey)?.displayLabel ??
+        "the last move")
+      : null;
+    if (moving === null && seen) return false;
+    toast(
+      "error",
+      moving === null
+        ? `${label ?? "It"} not moved: Town changed meanwhile; look again.`
+        : moving === label
+          ? `${label} is still moving. Wait for it to end.`
+          : `${label ?? "It"} not moved: ${moving} is still moving. Try again when it ends.`,
+    );
+    return true;
   };
   /** The desk shows its parent's colour rather than one of its own. */
   const inheritsColor = (desk: OfficeDesk) => {
@@ -137,7 +166,8 @@ export function townMoveActions({
     const desk = deskForKey(deskKey);
     const room = roomForKey(roomKey);
     const source = desk ? roomForKey(desk.roomKey) : null;
-    if (!desk || !room || movingKey) return "returned";
+    if (notNow(desk?.displayLabel, Boolean(desk && room)) || !desk || !room)
+      return "returned";
     // Herdr closes a room when its last desk leaves; ask first.
     if (
       (!desk.coreOpen || !needsAgentHandoff(desk, room)) &&
@@ -151,7 +181,9 @@ export function townMoveActions({
       return "returned";
     }
     setMovingKey(desk.key);
-    toast("ok", `Moving ${desk.displayLabel} to ${room.displayLabel}…`);
+    const ended = progress(
+      `Moving ${desk.displayLabel} to ${room.displayLabel}…`,
+    );
     try {
       const outcome = needsAgentHandoff(desk, room)
         ? await requestAgentHandoff(
@@ -178,16 +210,19 @@ export function townMoveActions({
         desk.displayLabel,
         outcome,
         desk.tabRef.nativeId,
+        room.displayLabel,
       );
+      if (outcome.status === "moved") showMoved?.(room, outcome.tab_id);
       if (outcome.status === "moved" && then) await then(outcome.tab_id);
       return result;
     } catch (cause) {
       toast(
         "error",
-        `${desk.displayLabel} may not have moved: ${String(cause)}`,
+        `Unknown whether ${desk.displayLabel} moved to ${room.displayLabel}: ${String(cause)}`,
       );
       return "uncertain";
     } finally {
+      ended();
       setMovingKey(null);
     }
   };
@@ -226,7 +261,8 @@ export function townMoveActions({
     const desk = deskForKey(deskKey);
     const room = desk ? roomForKey(desk.roomKey) : null;
     const onto = ontoKey ? deskForKey(ontoKey) : null;
-    if (!desk || !room || (ontoKey && !onto) || movingKey) return "returned";
+    const seen = Boolean(desk && room && (!ontoKey || onto));
+    if (notNow(desk?.displayLabel, seen) || !desk || !room) return "returned";
     const pinned = townRoomPinnedSeats(office, room, deskPins);
     if (pinned.some((seat) => seat.deskKey === desk.key))
       return runPinnedReorder(desk.key, desk.displayLabel, pinned, ontoKey);
@@ -245,7 +281,7 @@ export function townMoveActions({
     } catch (cause) {
       toast(
         "error",
-        `${desk.displayLabel} may not have moved: ${String(cause)}`,
+        `Unknown whether ${desk.displayLabel} moved to ${room.displayLabel}: ${String(cause)}`,
       );
       return "uncertain";
     } finally {
@@ -264,7 +300,9 @@ export function townMoveActions({
     const target = deskForKey(deskKey);
     const sourceDesk = device ? deskForKey(device.deskKey) : null;
     const sourceRoom = sourceDesk ? roomForKey(sourceDesk.roomKey) : null;
-    if (!agent || !device || !target || movingKey) return "returned";
+    const seen = Boolean(agent && device && target);
+    if (notNow(agent?.displayLabel, seen) || !agent || !device || !target)
+      return "returned";
     if (
       !device.coreOpen &&
       !allowCloseRoom &&
@@ -278,7 +316,9 @@ export function townMoveActions({
       return "returned";
     }
     setMovingKey(agentKey);
-    toast("ok", `Moving ${agent.displayLabel} to ${target.displayLabel}…`);
+    const ended = progress(
+      `Moving ${agent.displayLabel} to ${target.displayLabel}…`,
+    );
     try {
       const outcome = await requestAgentMove(
         device,
@@ -294,10 +334,11 @@ export function townMoveActions({
     } catch (cause) {
       toast(
         "error",
-        `${agent.displayLabel} may not have moved: ${String(cause)}`,
+        `Unknown whether ${agent.displayLabel} moved to ${target.displayLabel}: ${String(cause)}`,
       );
       return "uncertain";
     } finally {
+      ended();
       setMovingKey(null);
     }
   };
@@ -315,7 +356,8 @@ export function townMoveActions({
     what?: string,
   ): Promise<TownMoveResult> => {
     const room = roomForKey(roomKey);
-    if (!room || movingKey) return "returned";
+    if (notNow(what ?? room?.displayLabel, Boolean(room)) || !room)
+      return "returned";
     const label = what ?? room.displayLabel;
     const rooms = placement.order.map(roomForKey);
     if (rooms.some((other) => !other)) {

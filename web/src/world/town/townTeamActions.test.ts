@@ -15,7 +15,7 @@ const desk = (key: string, roomKey: string) => ({
 });
 const DESKS = [desk("t1", "r1"), desk("t2", "r1"), desk("t3", "r2")];
 
-function setup(pinned: string[]) {
+function setup(pinned: string[], movingKey: string | null = null) {
   const toasts: string[] = [];
   const moves: string[] = [];
   const actions = townTeamActions({
@@ -54,7 +54,7 @@ function setup(pinned: string[]) {
       ]),
     ) as never,
     relations: [],
-    movingKey: null,
+    movingKey,
     deskForKey: (key) =>
       (DESKS.find((entry) => entry.key === key) as never) ?? null,
     roomForKey: (key) => ({ key, observedDeskCount: 2 }) as never,
@@ -122,4 +122,13 @@ test("a desk from another room is seated under its new tab's key", async () => {
       fromRoomKey: "r2",
     },
   ]);
+});
+
+test("a desk dropped on a team while another moves is told why", async () => {
+  const { actions, toasts, moves } = setup([], "t3");
+  expect(await actions.runGroupDesk("t1", "t2")).toBe("returned");
+  expect(toasts).toEqual([
+    "t1 was not grouped: t3 is still moving. Try again when it ends.",
+  ]);
+  expect([...grouped, ...moves, ...seated]).toEqual([]);
 });

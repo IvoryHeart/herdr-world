@@ -61,15 +61,16 @@ export function townMoveNotice(
   label: string,
   outcome: TownMoveOutcome,
   sourceTab: string,
+  /** The room it was moved to, by its name. */
+  where?: string,
 ): string {
+  const moved = where ? `${label} moved to ${where}` : `${label} moved`;
   if (outcome.status === "moved")
-    return outcome.message
-      ? `${label} moved. ${outcome.message}`
-      : `${label} moved`;
+    return outcome.message ? `${moved}. ${outcome.message}` : moved;
   if (outcome.status === "refused" || outcome.rolled_back)
     return `${label} not moved: ${outcome.message}`;
   if (outcome.topology_known === false || !outcome.topology?.length)
-    return `${label} may be split between rooms: ${outcome.message} Check both rooms.`;
+    return `Unknown where ${label} is now: ${outcome.message} Check both rooms.`;
   const away = outcome.topology.filter(
     (pane) => pane.tab_id !== sourceTab,
   ).length;

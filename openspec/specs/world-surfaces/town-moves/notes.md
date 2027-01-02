@@ -15,6 +15,9 @@
 - `web/src/world/TownView.tsx`
 - `web/src/world/officeRoomActions.test.ts`
 - `web/src/world/town/townMoveActions.tsx`
+- `web/src/world/town/townTeamActions.ts`
+- `web/src/world/town/TownToasts.tsx` (`progress`: a move's note, kept until it ends)
+- `web/src/world/town/useTownMovedDesk.ts` (the desk just moved; `useTownOffice.ts` draws it in a folded room, `useTownCanvasSearch.ts` brings it into view and marks it)
 - `web/src/world/town/townMoveMenu.ts`
 - `web/src/world/town/townMoves.ts` (`requestPlacement` reads a published `placement` command as a move outcome)
 - `web/src/world/worldCommands.ts` (`placeThroughWorld`)
@@ -28,6 +31,9 @@
 **Tests:**
 
 - `web/src/world/town/townMoves.test.ts`
+- `web/src/world/town/coreTownMoves.test.ts`
+- `web/src/world/town/townMovedDesk.dom.test.ts`
+- `server/src/service/world-move-read.test.ts`
 - `server/src/world/town-move.test.ts`
 - `server/src/herdr-core/town-moves.test.ts`
 - `server/src/cli/world-groups.test.ts`
@@ -52,6 +58,11 @@
     pointer and end with a short fade. The live panes move, agents keep running, a failed
     move attempts rollback and reports partial or unknown results. Moving a
     room's last table asks first because the room closes. When a table closes, the tables after it close up.
+  - **Moving … to …** stays at the top of the town until the move ends; then it
+    says where the table moved, why it did not, or that its place is unknown.
+    One table moves at a time: a drop meanwhile says which is still moving.
+    A table moved to another room is shown there even when the room is folded
+    (until the next move or a reload), scrolled into view and outlined briefly.
   - Tables sit in Herdr's tab order, left to right and row by row, so moving a
     tab in Spaces or Herdr moves its table. Drag a table onto another table in
     its room to put it in that place, or onto the room's free spot to put it

@@ -92,7 +92,14 @@ export function townTeamActions(deps: TownTeamDeps) {
   ): Promise<TownMoveResult> => {
     const desk = deps.deskForKey(deskKey);
     const target = deps.deskForKey(targetKey);
-    if (!desk || !target || deps.movingKey) return "returned";
+    if (!desk || !target) return "returned";
+    if (deps.movingKey) {
+      toast(
+        "error",
+        `${desk.displayLabel} was not grouped: ${deps.deskForKey(deps.movingKey)?.displayLabel ?? "another one"} is still moving. Try again when it ends.`,
+      );
+      return "returned";
+    }
     const members = deskTerminals(desk).slice(0, 1);
     const with_ = deskTerminals(target).slice(0, 1);
     if (!members.length || !with_.length) {
