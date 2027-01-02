@@ -5,6 +5,9 @@ the fresh, core-only, TUI, stopped and upgrade cases, including fresh-install
 reboot. The `service-start` case also installs the published baseline, updates
 a running World, checks its address and sign-in token, restarts and reboots the
 container, then rolls back only the executable under the candidate definition.
+It also restores the baseline bare service and replaces only its binary before
+exiting the old process, proving startup repair after the in-app update boundary
+without installer finalization; both the file and systemd's loaded start are checked.
 An operator edit is preserved and status/doctor give its replacement line.
 The package list, systemd setup, scenario files and assertions are the
 same with or without a dependency cache.

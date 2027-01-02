@@ -90,6 +90,7 @@ def service_start(install, run, config, home, step, reboot=False):
         wait_start(lambda: install(baseline=True), run)
         shutil.copy2(home / '.local/bin/herdr-world', previous)
         assert ' service run' not in definition.read_text(), 'baseline is no longer a bare-start release'
+        bare_definition = definition.read_bytes()
         token_hash = health(home, config, config['baseline'])
         (home / 'service-token-hash').write_text(token_hash)
         settings = environment.read_bytes()
@@ -99,6 +100,24 @@ def service_start(install, run, config, home, step, reboot=False):
         assert environment.read_bytes() == settings
         assert health(home, config, config['version']) == token_hash
         assert json.loads(run('herdr-world', 'service', 'status', '--json'))['startMode'] == 'service-run'
+    with step('binary-only update repairs the generated start on supervisor restart'):
+        # Reproduce the in-app updater's boundary: replace only the binary,
+        # then exit the old main process. No installer/finalization may migrate it.
+        executable = home / '.local/bin/herdr-world'
+        candidate = home / 'candidate-world'
+        shutil.copy2(executable, candidate)
+        run('systemctl', '--user', 'stop', UNIT)
+        shutil.copy2(previous, executable)
+        definition.write_bytes(bare_definition)
+        run('systemctl', '--user', 'daemon-reload')
+        wait_start(lambda: run('systemctl', '--user', 'start', UNIT), run)
+        assert health(home, config, config['baseline']) == token_hash
+        candidate.replace(executable)
+        wait_start(lambda: run('systemctl', '--user', 'kill', '--kill-who=main', '--signal=TERM', UNIT), run)
+        assert health(home, config, config['version']) == token_hash
+        assert environment.read_bytes() == settings
+        assert json.loads(run('herdr-world', 'service', 'status', '--json'))['startMode'] == 'service-run'
+        assert 'service run /dev/null' in run('systemctl', '--user', 'show', UNIT, '--property=ExecStart')
     with step('native restart uses explicit start'):
         wait_start(lambda: run('herdr-world', 'service', 'restart'), run)
         assert health(home, config, config['version']) == token_hash

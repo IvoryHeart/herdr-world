@@ -7,8 +7,8 @@ Installed services must keep starting the server when a later breaking release c
 ## What Changes
 
 - Document `service run [environment-file]` as foreground startup, with an optional file.
-- Generate Unix services with explicit startup and migrate untouched generated definitions through installation/update on script, npm, Homebrew and plugin channels.
-- Preserve personal definitions and report their start mode and replacement line in status/doctor.
+- Generate Unix services with explicit startup and migrate untouched generated definitions through installation/update on script, npm, Homebrew, plugin and in-app update paths.
+- Preserve personal definitions while retaining explicit restart behavior; report their start mode and replacement line in status/doctor.
 - Keep bare startup silent and unchanged; retain Windows task arguments and access configuration.
 
 ## Capabilities

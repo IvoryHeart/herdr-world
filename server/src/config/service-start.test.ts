@@ -69,6 +69,9 @@ for (const platform of ["linux", "darwin"]) {
     expect(
       runServiceCommand(["service", "install", "--automatic"], {
         ...cli.context,
+        checkListener: () => {
+          throw new Error("foreground World holds the port");
+        },
       }),
     ).toBe(0);
     expect(
@@ -93,7 +96,7 @@ for (const platform of ["linux", "darwin"]) {
       cli.commands.some(
         (args) => args.includes("restart") || args.includes("bootstrap"),
       ),
-    ).toBe(false);
+    ).toBe(true);
     cli.output.length = 0;
     expect(await runCli(["service", "status", "--json"], cli.context)).toBe(0);
     expect(JSON.parse(cli.output.join(""))).toMatchObject({
@@ -118,7 +121,54 @@ for (const platform of ["linux", "darwin"]) {
       hint: expect.stringContaining("service run /dev/null"),
     });
   });
+
+  test(`${platform} explicit install restarts an edited definition without rewriting it`, () => {
+    const { paths, definition } = fixture(platform, "\n# operator setting\n");
+    expect(runServiceCommand(["service", "install"], cli.context)).toBe(0);
+    expect(readFileSync(paths.definition, "utf8")).toBe(definition);
+    expect(
+      cli.commands.some((args) =>
+        args.includes(platform === "linux" ? "restart" : "bootstrap"),
+      ),
+    ).toBe(true);
+    if (platform === "linux") {
+      expect(cli.commands).toContainEqual([
+        "systemctl",
+        "--user",
+        "daemon-reload",
+      ]);
+      expect(cli.commands).toContainEqual([
+        "systemctl",
+        "--user",
+        "enable",
+        "herdr-world.service",
+      ]);
+    }
+  });
 }
+
+test("explicit systemd install preserves a custom ExecStart wrapper and still enables and restarts", () => {
+  const { paths, definition } = fixture("linux", "", true);
+  const custom = definition.replace(
+    /^ExecStart=.+$/m,
+    "ExecStart=/opt/example-wrapper /opt/herdr-world/bin/herdr-world",
+  );
+  writeFileSync(paths.definition, custom);
+  expect(runServiceCommand(["service", "install"], cli.context)).toBe(0);
+  expect(readFileSync(paths.definition, "utf8")).toBe(custom);
+  expect(cli.commands).toContainEqual([
+    "systemctl",
+    "--user",
+    "enable",
+    "herdr-world.service",
+  ]);
+  expect(cli.commands).toContainEqual([
+    "systemctl",
+    "--user",
+    "restart",
+    "herdr-world.service",
+  ]);
+});
 
 test("foreground run without a file preserves inherited settings and bare startup stays silent", async () => {
   cli = createTestCli();

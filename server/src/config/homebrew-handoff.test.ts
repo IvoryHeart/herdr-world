@@ -18,7 +18,6 @@ import {
   handOffHomebrewService,
   homebrewKeg,
   listLinuxProcesses,
-  movePinnedHomebrewService,
   parseDarwinProcesses,
   type WorldProcess,
 } from "./homebrew-handoff";
@@ -27,6 +26,8 @@ import {
   renderSystemdService,
   resolveServicePaths,
 } from "./service-definitions";
+
+import { repairGeneratedService } from "./service-start-migration";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -228,7 +229,7 @@ test("a supervised World moves a keg-pinned definition to opt before it listens"
     writeFileSync(paths.definition, render(old));
     const installs: string[] = [];
     const move = (supervised: boolean, execPath = old) =>
-      movePinnedHomebrewService({
+      repairGeneratedService({
         execPath,
         platform,
         homeDir: root,

@@ -1,22 +1,15 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   lstatSync,
   readdirSync,
   readFileSync,
   readlinkSync,
-  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  resolveServicePaths,
-  resolveServicePlatform,
-  SERVICE_LABEL,
-} from "./service-definitions";
-import { serviceStart, unchangedServiceDefinition } from "./service-start";
-import { ownsHomebrewService } from "./service-executable";
+import { SERVICE_LABEL } from "./service-definitions";
 
 // Homebrew runs a formula's post-install steps in a sandbox that cannot read
 // the home folder, so `update --finish-install` cannot read or rewrite the
@@ -260,62 +253,4 @@ export async function handOffHomebrewService(
     "The World service did not come back on the new version in time; run `herdr-world service install`.",
   );
   return "timeout";
-}
-
-/**
- * At service startup: a definition written by an older World names a
- * versioned keg, which `brew cleanup` removes. Re-register it with opt.
- * `service install` restarts the service, ending this process; it runs in
- * its own session so a launchd bootout of this job does not end it.
- * Returns the install exit code, or null when nothing needed to move.
- */
-export async function movePinnedHomebrewService(options: {
-  execPath: string;
-  platform: string;
-  homeDir: string;
-  supervised: boolean;
-  log: (message: string) => void;
-  install?: (execPath: string) => Promise<number>;
-}): Promise<number | null> {
-  if (!options.supervised) return null;
-  let executable: string;
-  try {
-    executable = realpathSync(options.execPath);
-  } catch {
-    return null;
-  }
-  const keg = homebrewKeg(executable);
-  if (!keg) return null;
-  let definition: string;
-  let paths;
-  const platform = resolveServicePlatform(options.platform);
-  try {
-    if (platform === "windows-task") return null;
-    paths = resolveServicePaths(platform, options.homeDir);
-    definition = readFileSync(paths.definition, "utf8");
-  } catch {
-    return null;
-  }
-  if (
-    !ownsHomebrewService(executable, definition) ||
-    !unchangedServiceDefinition(definition, platform, paths!) ||
-    (definition.includes(homebrewOptExecutable(keg)) &&
-      serviceStart(definition, platform).startMode === "service-run")
-  )
-    return null;
-  options.log(
-    "Moving the generated service to the stable opt path and service run.",
-  );
-  const install =
-    options.install ??
-    ((path: string) =>
-      new Promise<number>((done) => {
-        const child = spawn(path, ["service", "install"], {
-          detached: true,
-          stdio: "inherit",
-        });
-        child.on("error", () => done(1));
-        child.on("exit", (code) => done(code ?? 1));
-      }));
-  return install(executable);
 }

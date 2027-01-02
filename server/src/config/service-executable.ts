@@ -69,7 +69,7 @@ export function stableServiceExecutable(execPath: string): string {
   );
 }
 
-/** An upgrade may migrate only this formula's generated service, never another install. */
+/** @internal An upgrade may migrate only this formula's generated service, never another install. */
 export function ownsHomebrewService(
   executable: string,
   definition: string,

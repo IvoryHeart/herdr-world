@@ -87,6 +87,8 @@ export interface ServiceCommandDependencies {
   interactive?: boolean;
   /** Throws on a port another program holds: systemd binds after install. */
   checkListener?: ListenerCheck;
+  /** Startup repair updates the definition without stopping its own systemd unit. */
+  start?: boolean;
 }
 type ListenerCheck = (host: string, port: number, loaded?: boolean) => void;
 
@@ -458,23 +460,19 @@ function installService(
     }
   }
   assertServiceDefinitionWritable(paths.definition, force);
-  if (
+  const previousDefinition = existsSync(paths.definition)
+    ? readFileSync(paths.definition, "utf8")
+    : undefined;
+  const preserveDefinition =
     platform !== "windows-task" &&
-    existsSync(paths.definition) &&
+    previousDefinition !== undefined &&
     !force &&
-    !unchangedServiceDefinition(
-      readFileSync(paths.definition, "utf8"),
-      platform,
-      paths,
-    )
-  ) {
+    !unchangedServiceDefinition(previousDefinition, platform, paths);
+  if (preserveDefinition) {
     log(`Preserved edited service definition: ${paths.definition}`);
-    const start = serviceStart(
-      readFileSync(paths.definition, "utf8"),
-      platform,
-    );
-    if (start.migrationHint) log(start.migrationHint);
-    return 0;
+    const currentStart = serviceStart(previousDefinition, platform);
+    if (currentStart.migrationHint) log(currentStart.migrationHint);
+    if (!start) return 0;
   }
 
   // Validate effective configuration before changing files or stopping a job.
@@ -493,7 +491,12 @@ function installService(
   restrictServiceLogs(paths);
   const unit = basename(paths.definition);
   const isActive = ["systemctl", "--user", "is-active", "--quiet", unit];
-  if (platform === "systemd" && checkListener && runCommand(isActive) !== 0)
+  if (
+    start &&
+    platform === "systemd" &&
+    checkListener &&
+    runCommand(isActive) !== 0
+  )
     checkListener(access.host, access.port);
   const definition =
     platform === "systemd"
@@ -501,19 +504,18 @@ function installService(
       : platform === "launchd"
         ? renderLaunchdService(binaryPath, paths)
         : renderWindowsTaskDefinition(binaryPath, paths);
-  if (
-    !start &&
-    existsSync(paths.definition) &&
-    readFileSync(paths.definition, "utf8") === definition
-  )
-    return 0;
-  writeServiceDefinition(paths.definition, definition);
+  if (!start && previousDefinition === definition) return 0;
+  if (!preserveDefinition) writeServiceDefinition(paths.definition, definition);
 
   if (!start) {
-    log(`Migrated service start; left service stopped: ${paths.definition}`);
-    return platform === "systemd"
-      ? runCommand(["systemctl", "--user", "daemon-reload"])
-      : 0;
+    log(`Updated service definition without starting: ${paths.definition}`);
+    if (platform !== "systemd") return 0;
+    const code = runCommand(["systemctl", "--user", "daemon-reload"]);
+    // Keep a failed startup repair retryable: disk must not claim migration
+    // when the manager still holds the old command.
+    if (code !== 0 && previousDefinition !== undefined)
+      writeServiceDefinition(paths.definition, previousDefinition);
+    return code;
   }
   let code: number;
   if (platform === "systemd") {
@@ -871,13 +873,14 @@ export function runServiceCommand(
           (runCommand === defaultRunCommand
             ? assertListenerAvailable
             : undefined),
-        !command.automatic ||
-          !existsSync(
-            resolveServicePaths(platform, runtime.homeDir, runtime.appDataDir)
-              .definition,
-          ) ||
-          worldServiceStatus(runtime, runCommand, dependencies.captureCommand)
-            .active,
+        dependencies.start ??
+          (!command.automatic ||
+            !existsSync(
+              resolveServicePaths(platform, runtime.homeDir, runtime.appDataDir)
+                .definition,
+            ) ||
+            worldServiceStatus(runtime, runCommand, dependencies.captureCommand)
+              .active),
       );
       if (code !== 0)
         error(
